@@ -17,6 +17,7 @@ Usage: tools/build.py [--config config/launcher.json] [--out dist]
 Needs only Python 3.
 """
 import argparse
+import hashlib
 import io
 import json
 import tarfile
@@ -94,7 +95,11 @@ def panel_qml():
 
 
 def wallpaper_files():
-    return sorted(p for p in (ROOT / "ui/wallpapers").iterdir() if p.suffix in (".jpg", ".mp4"))
+    folder = ROOT / "ui/wallpapers"
+    names = ["moraine.jpg", "iceland.jpg", "newyork.jpg", "tokyo.jpg", "carina.jpg", "quintet.jpg"]
+    for clip in ("deserts-processed", "farm-morning.processed"):
+        names.extend([clip + ".jpg", clip + ".mp4"])
+    return [folder / name for name in sorted(names)]
 
 
 def input_icon_files():
@@ -155,6 +160,7 @@ def release_files(spec, version):
     """(path in the archive, bytes, mode) for every file of the release."""
     exe = 0o755
     files = [
+        ("storage.sh", (ROOT / "storage.sh").read_bytes()),
         ("install.sh", (ROOT / "install.sh").read_bytes(), exe),
         ("probe.sh", (ROOT / "probe.sh").read_bytes(), exe),
         ("uninstall.sh", (ROOT / "uninstall.sh").read_bytes(), exe),
@@ -168,7 +174,13 @@ def release_files(spec, version):
         files.append(("ui/" + name, (ROOT / "ui" / name).read_bytes()))
     files += [("ui/" + name, (ROOT / "ui" / name).read_bytes()) for name in ("DeviceIcons.js", "DeviceIcon.qml")]
     files += [("ui/input-icons/" + p.name, p.read_bytes()) for p in input_icon_files()]
-    files += [("ui/wallpapers/" + p.name, p.read_bytes()) for p in wallpaper_files()]
+    # Keep one media copy in the standalone overlay IPK. The Home panel
+    # installer extracts and verifies just these files before replacing Home.
+    media = wallpaper_files()
+    checks = "".join(hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n" for p in media)
+    files.append(("webos4/wallpapers.sha256", checks.encode()))
+    files.append(("webos4/extract-wallpapers.sh", (ROOT / "webos4/extract-wallpapers.sh").read_bytes(), exe))
+    files.append(("media-kib", str(sum((p.stat().st_size + 1023) // 1024 for p in media)).encode()))
     files += [("ui/fonts/" + p.name, p.read_bytes()) for p in sorted((ROOT / "ui/fonts").iterdir())]
     for name in ("install.sh", "uninstall.sh", "apply.sh"):
         files.append(("webos4/" + name, (ROOT / "webos4" / name).read_bytes(), exe))

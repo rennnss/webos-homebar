@@ -16,6 +16,10 @@ CTRL=$ROOT/Controllers/UIController.qml
 say() { echo "rawin-launcher: $*"; }
 fail() { echo "rawin-launcher: $*" >&2; exit 1; }
 
+. "$HERE/../storage.sh"
+media_kib=$(cat "$HERE/../media-kib")
+case "$media_kib" in ''|*[!0-9]*) fail "invalid wallpaper size";; esac
+
 [ "$(id -u)" = 0 ] || fail "run this as root on the TV"
 [ -d /var/lib/webosbrew ] || fail "the Homebrew Channel (root) is not set up on this TV"
 command -v node >/dev/null || fail "node is missing on this TV"
@@ -24,7 +28,8 @@ command -v node >/dev/null || fail "node is missing on this TV"
 # LG's original files: from the firmware, or from the previous install while
 # its mounts hide them.
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+stage=
+trap 'rm -rf "$TMP"; if [ -n "$stage" ]; then rm -rf "$stage"; fi' EXIT
 if grep -qF " $MAIN " /proc/mounts || grep -qF " $CTRL " /proc/mounts; then
     [ -f "$BASE/main.original.qml" ] && [ -f "$BASE/UIController.original.qml" ] || fail "LG Home is already replaced by something else; restore it first"
     cp "$BASE/main.original.qml" "$BASE/UIController.original.qml" "$TMP/"
@@ -35,6 +40,15 @@ fi
 # Where Home declares isAppForeground; never mounted over, only read.
 [ -f "$ROOT/AppInitializer/SystemProperties.qml" ] && cp "$ROOT/AppInitializer/SystemProperties.qml" "$TMP/SystemProperties.original.qml"
 node "$HERE/patch-home.js" "$TMP" || fail "LG Home was not changed (the overlay may fit instead: sh install.sh --overlay)"
+
+# Stage on the destination filesystem so the final move uses no extra copy.
+require_space "$BASE" "$((media_kib + 4096))"
+mkdir -p "$BASE"
+stage=$(mktemp -d "$BASE/.media.XXXXXX")
+set -- "$HERE"/../webos10/org.rawin.launcher_*_all.ipk
+[ "$#" = 1 ] && [ -f "$1" ] || fail "expected one Homebar IPK"
+sh "$HERE/extract-wallpapers.sh" "$1" "$stage" "$HERE/wallpapers.sha256" ||
+    fail "wallpapers could not be verified; existing Home unchanged"
 
 say "installing to $BASE"
 for f in "$MAIN" "$CTRL"; do
@@ -47,8 +61,8 @@ cp "$TMP/main.original.qml" "$TMP/UIController.original.qml" "$TMP/main.qml" "$T
 cp "$UI/Launcher.qml" "$UI/WallpaperVideo.qml" "$UI/FavouriteStore.qml" "$UI/Strings.js" "$UI/Themes.js" "$UI/About.js" "$HERE/Config.js" "$BASE/current/"
 cp "$UI"/fonts/* "$BASE/current/fonts/"
 cp "$UI/DeviceIcons.js" "$UI/DeviceIcon.qml" "$BASE/current/"
-mkdir -p "$BASE/current/input-icons" "$BASE/current/wallpapers"
-cp "$UI"/wallpapers/*.jpg "$UI"/wallpapers/*.mp4 "$BASE/current/wallpapers/"
+mkdir -p "$BASE/current/input-icons"
+mv "$stage/usr/palm/applications/org.rawin.launcher/wallpapers" "$BASE/current/wallpapers"
 cp "$UI"/input-icons/* "$BASE/current/input-icons/"
 # The TV's webOS version, shown in the panel's corner with the variant.
 webos=$(sed -n 's/.*release \([0-9][0-9.]*\).*/\1/p' /etc/starfish-release 2>/dev/null | head -n 1)
@@ -60,7 +74,7 @@ if grep -q 'MemoryOptimizer' /usr/palm/applications/com.palm.app.settings/main.j
     memory_optimizer=true
 fi
 printf '\nvar memoryOptimizer = %s;\n' "$memory_optimizer" >> "$BASE/current/Config.js"
-cp "$HERE/apply.sh" "$HERE/uninstall.sh" "$HERE/../update.sh" "$HERE/../diagnose.sh" "$HERE/../VERSION" "$BASE/"
+cp "$HERE/apply.sh" "$HERE/uninstall.sh" "$HERE/../storage.sh" "$HERE/../update.sh" "$HERE/../diagnose.sh" "$HERE/../VERSION" "$BASE/"
 # The probe (which variant fits) next to diagnose.sh, with the patch it checks with.
 cp "$HERE/../probe.sh" "$HERE/patch-home.js" "$BASE/"
 # The setup server (the weather and the page to choose its place), started by apply.sh.

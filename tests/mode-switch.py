@@ -286,6 +286,8 @@ def test():
   try:
    bundle=t.p('/bundle');(bundle/'webos10').mkdir(parents=True);(bundle/'ui').mkdir()
    (bundle/'ui/icon.png').write_text('icon')
+   (bundle/'media-kib').write_text('1')
+   shutil.copyfile(ROOT/'storage.sh',bundle/'storage.sh')
    for name in ['update.sh','diagnose.sh','VERSION','probe.sh']:(bundle/name).write_text('test')
    (bundle/'webos4').mkdir();(bundle/'webos4/patch-home.js').write_text('test')
    for name in ['native-home.sh','native-stage.js','native-trial.sh','mode-switch.sh','integration.js','uninstall.sh']:

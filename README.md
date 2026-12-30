@@ -6,9 +6,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rawinek/webos-homebar/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rawinek/webos-homebar?label=release"></a>
+  <a href="https://github.com/rennnss/webos-homebar/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rennnss/webos-homebar?label=release"></a>
   <img alt="webOS 4, 5, 6, 7, 10 and 11 tested" src="https://img.shields.io/badge/webOS-4%20%7C%205%20%7C%206%20%7C%207%20%7C%2010%20%7C%2011%20tested-a50034">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/rawinek/webos-homebar"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/rennnss/webos-homebar"></a>
 </p>
 
 <p align="center">
@@ -92,7 +92,8 @@ HOME opens the transparent bar. Further presses alternate between the wallpaper 
 ## Wallpaper (this fork)
 
 Build with `python3 tools/build.py` and use `dist/rawin-launcher.tar.gz` in
-the install steps below. The upstream download and updater replace this feature.
+the install steps below. The updater checks releases of [this fork](https://github.com/rennnss/webos-homebar/releases).
+Original Homebar by [rawinek](https://github.com/rawinek/webos-homebar).
 
 The repository includes six 3840 × 2160 photographs, cropped to 16:9
 without upscaling. Builds work offline. To restore missing photos, run
@@ -178,7 +179,7 @@ root shell (SSH or telnet). Log in to the TV as root, then:
 
 ```sh
 cd /tmp
-curl -fL -o rawin-launcher.tar.gz https://github.com/rawinek/webos-homebar/releases/latest/download/rawin-launcher.tar.gz
+curl -fL -o rawin-launcher.tar.gz https://github.com/rennnss/webos-homebar/releases/latest/download/rawin-launcher.tar.gz
 rm -rf rawin-launcher && tar xzf rawin-launcher.tar.gz
 sh rawin-launcher/install.sh
 ```
@@ -220,7 +221,7 @@ sh rawin-launcher/install.sh --try-native-home    # webOS 7, 8 or 9: a trial of 
 
 The trial gives LG's Home back at once if the app manager does not take
 Homebar's, and writes `/tmp/homebar-native-trial.txt`. Whether it worked or
-not, open an [issue](https://github.com/rawinek/webos-homebar/issues) with the
+not, open an [issue](https://github.com/rennnss/webos-homebar/issues) with the
 TV model, the webOS version, what HOME did, and that file (for an ordinary
 install, the file from `diagnose.sh`). That is how new TVs get on the list. See
 [System HOME on webOS 6 to 9](docs/install.md#system-home-on-webos-6-to-9).
@@ -240,7 +241,7 @@ old GitHub address leads here.
 - [Development](docs/development.md): build from source, adding a language or a theme
 
 Problems: run `diagnose.sh` (see [Troubleshooting](docs/troubleshooting.md#diagnose))
-and attach its file to an [issue](https://github.com/rawinek/webos-homebar/issues).
+and attach its file to an [issue](https://github.com/rennnss/webos-homebar/issues).
 
 ## Support
 

@@ -59,13 +59,16 @@ say() { echo "rawin-launcher: $*"; }
 fail() { echo "rawin-launcher: $*" >&2; exit 1; }
 luna() { luna-send -n 1 "$1" "$2" </dev/null 2>/dev/null; }
 
+. "$HERE/../storage.sh"
+media_kib=$(cat "$HERE/../media-kib")
+case "$media_kib" in ''|*[!0-9]*) fail "invalid wallpaper size";; esac
+
 [ "$(id -u)" = 0 ] || fail "run this as root on the TV"
 [ -x "$HBC/elevate-service" ] || fail "the Homebrew Channel (root) is not set up on this TV"
 if [ -n "$NATIVE_HOME" ]; then
     [ -z "$KEEP_LG_HOME$HOME_KEY_OPT$HOME_KEY_EXEC" ] || fail "--native-home cannot be combined with keep-lg-home or key mapping options"
     if [ -n "$TRY" ]; then
         grep -qE 'release (6|7|8|9)\.' /etc/starfish-release || fail "--try-native-home is for webOS 6 to 9; on 10/11 use --native-home"
-        mkdir -p "$BASE"; touch "$BASE/native-trial"
     elif ! { grep -qE 'release (6|10|11)\.' /etc/starfish-release || [ -f "$BASE/native-trial" ]; }; then
         fail "--native-home supports webOS 6, 10 and 11 (webOS 7 to 9: --try-native-home, experimental)"
     fi
@@ -86,13 +89,24 @@ node -e 'process.exit(parseInt(process.versions.node, 10) >= 8 ? 0 : 1)' 2>/dev/
 IPK=$(ls "$HERE"/org.rawin.launcher_*_all.ipk 2>/dev/null | head -n 1)
 [ -n "$IPK" ] || fail "no org.rawin.launcher IPK next to this script"
 
+# Reserve space for the expanded package and stage the IPK before stopping
+# a running Home. Recheck after copying in case these paths share a volume.
+ipk_kib=$(du -k "$IPK" | awk '{print $1}')
+require_space /tmp "$((ipk_kib + 1024))"
+require_space "$APPDIR" "$((media_kib + 8192))"
+require_space "$BASE" 2048
+trap 'rm -f /tmp/rawin-launcher.ipk' EXIT
+cp "$IPK" /tmp/rawin-launcher.ipk
+require_space "$APPDIR" "$((media_kib + 8192))"
+
+if [ -n "$TRY" ]; then mkdir -p "$BASE"; touch "$BASE/native-trial"; fi
+
 # Stop the native Home before replacing QML files it imports. Saved data stays.
 if [ -f "$BASE/native-home" ]; then
     sh "$HERE/native-home.sh" check-owner || fail "another launcher owns Home; update stopped"
     sh "$HERE/native-home.sh" stop
 fi
 say "installing $(basename "$IPK")"
-cp "$IPK" /tmp/rawin-launcher.ipk
 LOG=/tmp/rawin-launcher-install.log
 : >"$LOG"   # before the loop below reads it
 luna-send -i -a com.webos.appInstallService luna://com.webos.appInstallService/dev/install \
@@ -106,6 +120,7 @@ until tr -d ' ' <"$LOG" | grep -q '"state":"installed"'; do
 done
 kill $PID 2>/dev/null || true
 rm -f /tmp/rawin-launcher.ipk "$LOG"
+trap - EXIT
 # The TV's webOS version, shown in the panel's corner with the variant.
 webos=$(sed -n 's/.*release \([0-9][0-9.]*\).*/\1/p' /etc/starfish-release 2>/dev/null | head -n 1)
 [ -f "$APPDIR/Config.js" ] && sed -i "s/^var webos = .*/var webos = \"$webos\";/" "$APPDIR/Config.js"
@@ -127,7 +142,7 @@ cp "$UI/icon.png" "$BASE/app/icon.png"
 cp "$HERE/home-takeover.sh" "$BASE/takeover.sh"
 cp "$HERE/native-home.sh" "$HERE/native-stage.js" "$HERE/native-trial.sh" "$HERE/mode-switch.sh" "$HERE/integration.js" "$BASE/"
 cp "$HERE/uninstall.sh" "$BASE/uninstall.sh"
-cp "$HERE/../update.sh" "$HERE/../diagnose.sh" "$HERE/../VERSION" "$BASE/"
+cp "$HERE/../storage.sh" "$HERE/../update.sh" "$HERE/../diagnose.sh" "$HERE/../VERSION" "$BASE/"
 # The probe (which variant fits) next to diagnose.sh, with the patch it checks with.
 cp "$HERE/../probe.sh" "$HERE/../webos4/patch-home.js" "$BASE/"
 chmod 755 "$BASE/takeover.sh" "$BASE/uninstall.sh" "$BASE/update.sh" "$BASE/probe.sh"

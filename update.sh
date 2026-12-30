@@ -7,7 +7,7 @@
 #   update.sh download             fetch the checked release, verify its SHA-256, unpack it
 #   update.sh install              run its install.sh in the background
 #   update.sh status               how that install is going: running, done or failed
-REPO=rawinek/webos-homebar
+REPO=rennnss/webos-homebar
 ASSET=rawin-launcher.tar.gz
 WORK=/tmp/rawin-launcher-update
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -46,6 +46,7 @@ if (!r || !r.tag_name) return out({ok: false, error: "no release found"});
 var file = (r.assets || []).filter(function (a) { return a.name === asset; })[0];
 if (!file) return out({ok: false, error: "the release has no " + asset});
 var version = r.tag_name.replace(/^v/, "");
+fs.writeFileSync(work + "/size", String(file.size || 0));
 fs.writeFileSync(work + "/version", version);
 fs.writeFileSync(work + "/url", file.browser_download_url);
 fs.writeFileSync(work + "/sha256", String(file.digest || "").replace(/^sha256:/, ""));
@@ -65,6 +66,12 @@ download() {
     version=$(cat "$WORK/version")
     sum=$(cat "$WORK/sha256")
     rm -rf "$WORK/pkg" "$WORK/$ASSET" "$WORK/state" "$WORK/install.log"
+    . "$HERE/storage.sh"
+    bytes=$(cat "$WORK/size" 2>/dev/null)
+    case "$bytes" in ''|*[!0-9]*) fail "missing release size";; esac
+    # Our bundle is mostly precompressed media. Allow for both the download
+    # and unpacked IPK, plus scripts, fonts and icons.
+    require_space "$WORK" "$((2 * (bytes / 1024 + 1) + 8192))"
     get "$(cat "$WORK/url")" >"$WORK/$ASSET" 2>/dev/null || fail "download failed"
     # No checksum, no install: GitHub lists one for every asset it holds.
     if [ -z "$sum" ]; then

@@ -186,7 +186,6 @@ WebOSWindow {
         win.requestActivate();
         home.foreground = true;
         home.forceActiveFocus();
-        home.loadInputs();
         // back-mode is read again at each show, so trying another needs no restart.
         home.http("/home", function(r) { win.backMode = r.backMode || ""; });
         noteClaims();
@@ -217,6 +216,6 @@ WebOSWindow {
         onTimeoutRequested: win.hide()
         // Original LG Home: SAM opens it as a card; we step aside.
         onStockRequested: http("/launch?id=com.webos.app.home", function() { win.hide(); })
-        Component.onCompleted: { home.ready = true; home.loadInputs(); if (!win.preloaded) home.forceActiveFocus(); }
+        Component.onCompleted: { home.ready = true; if (!win.preloaded) home.forceActiveFocus(); }
     }
 }

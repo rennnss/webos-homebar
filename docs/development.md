@@ -28,6 +28,13 @@ method fits; `-- --additional-overlay` or `-- --try-native-home` choose one).
 The archive holds every method; on the TV `install.sh` picks the one the TV has
 the makings for.
 
+The overlay IPK holds the only copy of the wallpapers. The Home panel
+installer streams that directory from the IPK and verifies the checksums
+before replacing the installed panel. Keep the full archive together.
+Run `python3 tests/wallpaper-package.py` after building to check extraction,
+integrity and the offline updater fixtures. Run `node tests/home-refresh.js`
+to check cold and cached HOME requests.
+
 ## Another webOS version, on purpose
 
 `HOMEBAR_WEBOS=<version>` makes `install.sh` and `probe.sh` take the TV for

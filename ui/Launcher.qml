@@ -1944,6 +1944,11 @@ FocusScope {
     }
     onForegroundChanged: {
         wallpaperHome = false;
+        if (!foreground) {
+            refreshCatalog.stop();
+            refreshExtras.stop();
+            refreshUpdates.stop();
+        }
         menuHover = -1; valueHover = -1;
         pointerAt = Qt.point(-1, -1);
         pressing = false; okHeld = false; longFired = false; holdTimer.stop(); okRelease.stop();
@@ -1959,19 +1964,48 @@ FocusScope {
             launching = false; message = ""; page="home"; selected=0; pane=0; forceActiveFocus();
             inputFocusPending = true; focusCurrentInput();
             tick();
-            if (ready) { launchCheckRequested(); catalog.callService({}); foregroundInfo.callService({extraInfo: true}); loadInputs(); dailyUpdateCheck(); }
-            loadWeather();
-            loadStats();
+            if (ready) refreshHome();
         }
     }
     onLangChanged: if (ready) launchCheckRequested()
     onReadyChanged: {
         if (!ready) return;
-        loadWeather();
         localeService.callService({keys: ["localeInfo"]});
-        catalog.callService({});
+        if (foreground) refreshHome();
+        else preloadInventory.restart();
+    }
+    // LG Home can set ready and foreground back to back. Allow the foreground
+    // handler to take over before issuing any hidden preload requests.
+    Timer {
+        id: preloadInventory; interval: 1
+        onTriggered: if (shell.ready && !shell.foreground) { catalog.callService({}); loadInputs(); }
+    }
+    function refreshHome() {
+        preloadInventory.stop();
+        foregroundInfo.callService({extraInfo: true});
         loadInputs();
-        if (foreground) { foregroundInfo.callService({extraInfo: true}); dailyUpdateCheck(); }
+        // An empty catalog needs filling immediately for the first navigation.
+        // Otherwise keep the cached row through the 180 ms opening animation.
+        if (!applications.length) catalog.callService({});
+        else refreshCatalog.restart();
+        refreshExtras.restart();
+        refreshUpdates.restart();
+    }
+    Timer {
+        id: refreshCatalog; interval: 220
+        onTriggered: if (shell.ready && shell.foreground) catalog.callService({})
+    }
+    Timer {
+        id: refreshExtras; interval: 400
+        onTriggered: if (shell.ready && shell.foreground) {
+            launchCheckRequested();
+            loadWeather();
+            loadStats();
+        }
+    }
+    Timer {
+        id: refreshUpdates; interval: 1200
+        onTriggered: if (shell.ready && shell.foreground) dailyUpdateCheck()
     }
     onVisibleChanged: { pointerAt = Qt.point(-1, -1); if (visible && foreground) { forceActiveFocus(); } }
     Component.onCompleted: tick()
@@ -2002,7 +2036,7 @@ FocusScope {
         if (!settings.weather) return;
         setupGet("/weather?units=" + units, function(r) { if (r && r.ok) weather = r; });
     }
-    onUnitsChanged: loadWeather()
+    onUnitsChanged: if (ready && foreground && !refreshExtras.running) loadWeather()
     // A failed answer keeps the last numbers; the next one replaces them.
     function loadStats() {
         if (!anyStats) return;
@@ -2111,6 +2145,7 @@ FocusScope {
     // (grey, white and black count for little), once per icon, and kept in
     // "colors" with the icon's path, so a changed icon is read again.
     onApplicationsChanged: {
+        if (nowId && nowTitle === nowId) describe(nowId);
         glowReader.queueAll();
         if (uninstallId !== "" && !installed(uninstallId, applications)) finishUninstall(true);
     }

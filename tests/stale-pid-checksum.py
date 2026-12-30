@@ -38,14 +38,16 @@ with tempfile.TemporaryDirectory() as tmp:
     good = hashlib.sha256(tgz.read_bytes()).hexdigest()
     (bin_ / 'curl').write_text('#!/bin/sh\ncat "%s"\n' % tgz); (bin_ / 'sha256sum').write_text('#!/bin/sh\nshasum -a 256 "$@"\n')
     for f in bin_.iterdir(): f.chmod(f.stat().st_mode | stat.S_IEXEC)
+    (tmp / 'storage.sh').write_bytes((ROOT / 'storage.sh').read_bytes())
     script = (ROOT / 'update.sh').read_text()
     def run(sum_):
         work = tmp / ('work' + (sum_ or 'none')[:6]); work.mkdir()
+        (work / 'size').write_text(str(tgz.stat().st_size))
         (work / 'url').write_text('https://example.invalid/asset'); (work / 'version').write_text('9.9.9'); (work / 'sha256').write_text(sum_)
         (tmp / 'update.sh').write_text(re.sub(r'^WORK=.*$', 'WORK=' + str(work), script, flags=re.M))
         r = subprocess.run(['sh', str(tmp / 'update.sh'), 'download'], env=dict(os.environ, PATH=str(bin_) + ':' + os.environ['PATH']), text=True, capture_output=True)
         return r.stdout
-    assert 'no checksum' in run(''), run('')
+    assert 'no checksum' in run('')
     assert 'checksum mismatch' in run('0' * 64)
-    assert '"ok":true' in run(good), run(good)
+    assert '"ok":true' in run(good)
 print('PASS setup.pid kills only our setup.js (apply, uninstall; junk and missing file are fine); update refuses a missing or wrong checksum')
