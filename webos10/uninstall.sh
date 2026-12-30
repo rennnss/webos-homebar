@@ -21,6 +21,7 @@ fi
 if [ -f "$BASE/takeover.sh" ] && ! sh "$BASE/takeover.sh" restore >/dev/null 2>&1; then
     echo "Cannot give LG Home back; uninstall stopped. Restart the TV and run it again" >&2; exit 1
 fi
+rm -f /tmp/rawin-launcher-standby
 rm -f /var/lib/webosbrew/init.d/10-rawin-launcher /var/lib/webosbrew/init.d/77-rawin-launcher
 
 # HOME back to LG: drop our key, keep any other bindings.

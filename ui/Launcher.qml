@@ -1443,7 +1443,7 @@ FocusScope {
     property var deviceBaseline: ({})
     property var missingDevices: ({})
     property string deviceNotice: ""
-    property bool disconnectHome: false
+    property bool fallbackWallpaper: false
     property bool discardOk: false
     property int inventoryRevision: 0
     signal watchChanged(bool watching)
@@ -1544,7 +1544,7 @@ FocusScope {
         okHeld = false; pressing = false; longFired = false;
         pendingRemoval = "";
     }
-    function showDisconnectHome() {
+    function showWallpaperHome() {
         cancelInventoryPress();
         inputFocusPending = false;
         var keep = page === "home";
@@ -1555,7 +1555,7 @@ FocusScope {
         editIndex = -1; editSourceIndex = -1; editActionIndex = -1;
         pane = 0; page = "home";
         if (!keep) selected = 0;
-        disconnectHome = true;
+        fallbackWallpaper = true;
         wallpaperHome = true;
         forceActiveFocus();
     }
@@ -1600,7 +1600,7 @@ FocusScope {
         if (usb) usbDrives = next; else allInputs = next;
         restorePosition(pos);
         if (nowId && !usb) describe(nowId);
-        if (lost.length) showDisconnectHome();
+        if (lost.length) showWallpaperHome();
         var changes = lost.length ? lost : added;
         if (changes.length) deviceMessage(changes, !lost.length);
     }
@@ -1989,14 +1989,14 @@ FocusScope {
         if (page !== "home" || editIndex >= 0 || editSourceIndex >= 0 || editActionIndex >= 0) return false;
         return favAt(selected) >= 0 || sourceAt(selected) >= 0 || actionAt(selected) >= 0;
     }
-    // Each foreground session starts over the current card. Only the
-    // second HOME (or an explicit settings preview) loads wallpaper media.
+    // Ordinary HOME starts transparent. Power-on and a confirmed device
+    // disconnect explicitly select wallpaper without changing saved settings.
     property bool wallpaperHome: false
     readonly property string wallpaperMode: {
         if (!foreground) return "off";
         if (page === "settings" && pane === 1 && valueKey === "wallpaper") return settings.wallpaper;
         if (!wallpaperHome) return "off";
-        return disconnectHome && settings.wallpaper === "off" ? "farm" : settings.wallpaper;
+        return fallbackWallpaper && settings.wallpaper === "off" ? "farm" : settings.wallpaper;
     }
     readonly property string videoBase: wallpaperMode === "farm" ? "farm-morning.processed" :
                                         wallpaperMode === "deserts" ? "deserts-processed" : ""
@@ -2007,7 +2007,7 @@ FocusScope {
         editIndex = -1; editSourceIndex = -1; editActionIndex = -1;
         if (page !== "home") { page = "home"; selected = 0; }
         pane = 0;
-        disconnectHome = false;
+        fallbackWallpaper = false;
         wallpaperHome = settings.wallpaper !== "off" && !wallpaperHome;
         forceActiveFocus();
     }
@@ -2141,7 +2141,7 @@ FocusScope {
     }
     onForegroundChanged: {
         clearScans();
-        disconnectHome = false; discardOk = false;
+        fallbackWallpaper = false; discardOk = false;
         wallpaperHome = false;
         if (!foreground) {
             refreshCatalog.stop();
@@ -2703,7 +2703,7 @@ FocusScope {
             cache: false
             fillMode: Image.PreserveAspectCrop
             sourceSize: Qt.size(Math.max(1, width), Math.max(1, height))
-            source: shell.disconnectHome && shell.wallpaperMode !== "off" &&
+            source: shell.fallbackWallpaper && shell.wallpaperMode !== "off" &&
                     (wallpaperImage.status === Image.Error ||
                      (shell.wallpaperMode === "video" && !shell.videoBase && !wallpaperPlayer.item))
                     ? "wallpapers/farm-morning.processed.jpg" : ""

@@ -89,6 +89,14 @@ HOME opens the transparent bar. Further presses alternate between the wallpaper 
 - Nothing of LG's is uninstalled, and the TV's system partition is not
   written to. The uninstaller gives LG's Home back at once.
 
+## System HOME startup (test branch)
+
+With native System HOME, turning the TV on from standby opens the Home row
+with the selected wallpaper. This requires power events from the TV.
+On a full reboot, Homebar can appear only after the Homebrew startup hook
+has run. Installing the package still preloads Homebar in the background.
+Normal HOME presses and the After holding BACK setting keep their previous behavior.
+
 ## Live devices (test branch)
 
 While Homebar is open, connecting an HDMI device or USB drive updates the

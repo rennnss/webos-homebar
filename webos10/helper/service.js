@@ -14,6 +14,7 @@ const http = require('http');
 const path = require('path');
 const urlModule = require('url');
 const { AfterExit, cardOf } = require('./after-exit');
+const PowerHome = require('./power-home');
 const { Preloader, panelRunning, foregroundSafe } = require('./preload');
 const setup = require('./setup');
 // One copy of the request guard, shared/guard.js: tools/build.py puts it next to
@@ -173,7 +174,7 @@ function send(res, code, body, type) {
 // these, with the X-Homebar header. status, check-free reads stay plain.
 function changesState(url, req) {
   const p = url.pathname;
-  if (['/launch', '/close-apps', '/exit-target', '/restart', '/backup', '/home-key', '/uninstall'].includes(p)) return true;
+  if (['/launch', '/cancel-wake', '/close-apps', '/exit-target', '/restart', '/backup', '/home-key', '/uninstall'].includes(p)) return true;
   if (p === '/update') return String((url.query || {}).step || '') !== 'status';
   if (p === '/mode' || p === '/button') return req.method !== 'GET';
   return false;
@@ -237,11 +238,16 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/foreground') {
       return send(res, 200, await luna('luna://com.webos.applicationManager/getForegroundAppInfo', { extraInfo: true }));
     }
+    if (url.pathname === '/cancel-wake' && req.method === 'POST') {
+      powerHome.dismiss();
+      return send(res, 200, {ok: true});
+    }
     if (url.pathname === '/launch') {
       // Only launch points we listed, plus the inputs and LG's own Home.
       const id = String(query.id || '');
       if (!known.size) { const inv = await inventory(); if (inv.apps) known = new Set(inv.apps.map((a) => a.id)); }
       if (!known.has(id) && !SYSTEM_IDS.test(id)) return send(res, 403, { returnValue: false, errorText: 'unknown id' });
+      powerHome.dismiss();
       if (id === 'com.webos.app.home') returner.noteHomeRequest();
       // Launch parameters (the Settings page to open) as JSON, up to 2 KB.
       const params = {};
@@ -406,11 +412,45 @@ const returner = new AfterExit({
   homeTaken: () => (nativeHome() && !nativeHomeMounted()) || fs.existsSync(BASE + '/additional-overlay') || modeControl.isBusy() || modeControl.foreignHome() || glasshouseHome(),
   target: readSettings().exitTo,
   save: (id) => { try { fs.writeFileSync(LAST_INPUT_FILE, id); } catch (e) {} },
-  launch: (id) => luna('luna://com.webos.applicationManager/launch', { id }).then((r) => note('launch ' + id + ': ' + r.returnValue)),
+  launch: (id) => {
+    // A delayed no-card retry may have been queued before standby.
+    if (!powerHome.suppressReturn())
+      luna('luna://com.webos.applicationManager/launch', { id }).then((r) => note('launch ' + id + ': ' + r.returnValue));
+  },
   log: note
 });
 
 let subscribed = false;
+const powerHome = new PowerHome({
+  ownsHome: () => nativeHomeMounted() && !modeControl.isBusy() && !restarting &&
+    !installingUpdate() && !glasshouseHome() && !fs.existsSync(BASE + '/additional-overlay'),
+  launch: () => {
+    const params = {wallpaperStart: true, wakeId: String(Date.now())};
+    luna('luna://com.webos.applicationManager/launch',
+         {id: 'com.webos.app.home', params, keepAlive: true, noSplash: true, spinner: false})
+      .then(r => note('native wake wallpaper: ' + (r.returnValue ? 'launched' : r.errorText || 'failed')))
+      .catch(e => note('native wake failed: ' + e.message));
+  },
+  log: note
+});
+// /tmp survives standby but not a reboot. If the helper was reclaimed
+// while asleep, consume the standby marker on its first Active response.
+const standbyFile = '/tmp/rawin-launcher-standby';
+powerHome.asleep = nativeHome() && fs.existsSync(standbyFile);
+try {
+  const power = service.subscribe('luna://com.webos.service.tvpower/power/getPowerState', {subscribe: true});
+  power.on('response', m => {
+    const r = m.payload || {};
+    if (r.returnValue === false) { note('power state unavailable: ' + (r.errorText || 'denied')); return; }
+    const wasAsleep = powerHome.asleep;
+    powerHome.observe(r.state);
+    if (powerHome.asleep === wasAsleep) return;
+    try {
+      if (powerHome.asleep) fs.writeFileSync(standbyFile, '1', {flag: 'wx'});
+      else fs.unlinkSync(standbyFile);
+    } catch (e) { if (e.code !== 'ENOENT' && e.code !== 'EEXIST') note('standby marker: ' + e.message); }
+  });
+} catch (e) { note('power subscription failed: ' + e.message); }
 // What is in front, as preload.js sees it: 'free' (nothing, the panel, LG's
 // Home or an input), 'app' (an app, where only a quiet start is allowed) or
 // 'unknown' before the first answer.
@@ -422,7 +462,10 @@ function onForeground(payload) {
     note('card ' + (card || 'empty'));
     deviceEvents.changed('foreground');
   }
-  returner.onForeground(card);
+  // Sleep can make a playing app disappear, which normally restores the
+  // last input. Track the card without opening or saving a transient TV input.
+  if (powerHome.suppressReturn()) returner.card = card;
+  else returner.onForeground(card);
   const ids = (payload.foregroundAppInfo || []).map((a) => a.appId || '');
   const state = ids.length && !foregroundSafe(ids) ? 'app' : 'free';
   if (state === frontState) return;

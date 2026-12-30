@@ -27,6 +27,20 @@ the package built from the baseline using the same launch method.
 8. If anything fails, record the TV model, webOS version, launch method,
    connected device, action and time until the UI changed.
 
+## Power button with native System HOME
+
+Select a wallpaper, play a video and put the TV into standby using the
+remote. Power it on. After the TV reports Active, allow about 1.2 seconds
+for Homebar to request the wallpaper. Repeat with Live TV and HDMI as the
+previous source. Verify that HOME then toggles transparency, BACK dismisses
+the bar, and leaving the screensaver alone does not open Homebar.
+
+This selects the Homebar overlay. LG can restore the previous card behind
+it. No channel, global sound, SIMPLINK or TV power settings are changed.
+If the TV still lands on Live TV, collect the boot log, the panel log and
+the helper events from `diagnose.sh`. Look for `native standby`,
+`native wake wallpaper` and `power-on wallpaper`.
+
 ## Timing and limits
 
 The overlay listens for USB, app and foreground changes where the TV supports

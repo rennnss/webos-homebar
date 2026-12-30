@@ -3,8 +3,8 @@
 // in a developer QML overlay window run by qml-runner. HOME relaunches the
 // app; qml-runner resets the "params" context property, which shows the
 // transparent panel, then alternates wallpaper and transparent views. BACK hides the window but keeps
-// the process, so the next HOME is a show, not a start. The boot hook
-// launches the app with {"preload": true}: then the window is shown for a
+// the process, so the next HOME is a show, not a start. Native power-on
+// requests the wallpaper directly. With {"preload": true} the window is shown for a
 // moment with nothing drawn (so the app manager takes its loading spinner
 // down) and hidden, and the first HOME after a boot is a show too.
 import QtQuick 2.4
@@ -45,6 +45,17 @@ WebOSWindow {
         }
         return launchParams;
     }
+    property string lastWakeId: ""
+    function showPowerHome(p) {
+        if (!nativeHome || !p || p.wallpaperStart !== true) return false;
+        if (p.wakeId && lastWakeId === p.wakeId) return true;
+        lastWakeId = p.wakeId || "";
+        backFallback.stop();
+        show();
+        home.showWallpaperHome();
+        note("power-on wallpaper");
+        return true;
+    }
     function isPreload(p) { return p !== null && p !== undefined && p.preload === true; }
     // A quiet start is the helper preloading the panel while another app is
     // in front: then the window is not mapped at all, so nothing can flash
@@ -64,6 +75,7 @@ WebOSWindow {
     // panel log records what came of each.
     property string backMode: ""
     function closeByBack() {
+        if (nativeHome) home.http("/cancel-wake", null, null, {});
         var mode = !nativeHome ? "none" : backMode || "none";
         note("BACK close: mode " + mode);
         if (mode === "key") {
@@ -132,6 +144,7 @@ WebOSWindow {
         // Launching the regular app tile while takeover is enabled must bring
         // the Home instance forward, not leave two independent panels running.
         initialized = true;
+        showPowerHome(startup);
         home.http("/home", function(r) {
             win.backMode = r.backMode || "";
             if (!nativeHome && r.nativeHome) home.http("/launch?id=com.webos.app.home", function() { win.hide(); Qt.quit(); });
@@ -164,7 +177,7 @@ WebOSWindow {
     onLaunchParamsChanged: {
         if (!initialized) return;
         note("launch " + JSON.stringify(launchParams || {}).slice(0, 160));
-        if (isPreload(launchParams)) return;
+        if (isPreload(launchParams) || showPowerHome(launchParams)) return;
         // Settings → Remote button waiting for a press: the press may be the
         // button already bound to Homebar, whose launch must not hide the panel.
         if (win.visible && home.foreground && (home.buttonStep === "first" || home.buttonStep === "second")) return;

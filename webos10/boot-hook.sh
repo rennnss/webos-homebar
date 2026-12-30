@@ -2,9 +2,9 @@
 # Homebrew init.d hook (overlay): put the black stand-in in LG Home's place
 # (rawin-launcher-home/takeover.sh) and start the rawin-launcher helper, so the
 # panel has its HTTP bridge on 127.0.0.1:8899 before the first HOME. Any Luna
-# call starts the service; it then stays resident. Then the panel itself is
-# started hidden ({"preload": true}), so the first HOME after a boot only has
-# to show it instead of starting qml-runner. Runs in the background and
+# call starts the service; it then stays resident. On boot, System HOME
+# opens the wallpaper after the mount succeeds. An installation or overlay
+# still preloads the panel hidden. Runs in the background and
 # retries while the Luna hub and services come up.
 #
 # The Homebrew Channel runs these hooks (run-parts, in name order) some 40 s
@@ -64,7 +64,13 @@ fi
           log 'native Home mount failed; preload skipped'
           exit 1
         fi
-        launch '{"id":"com.webos.app.home","params":{"preload":true},"keepAlive":true}' && log 'native Home preloaded'
+        if [ "${1:-}" = --install ]; then
+          launch '{"id":"com.webos.app.home","params":{"preload":true},"keepAlive":true}' && log 'native Home preloaded'
+        elif launch '{"id":"com.webos.app.home","params":{"wallpaperStart":true,"wakeId":"boot"},"keepAlive":true,"noSplash":true,"spinner":false}'; then
+          log 'native Home opened on wallpaper'
+        else
+          log 'native wallpaper launch failed; HOME remains available'
+        fi
       elif launch '{"id":"org.rawin.launcher","params":{"preload":true},"keepAlive":true,"noSplash":true,"spinner":false}'; then
         log 'panel preloaded'
       elif launch '{"id":"org.rawin.launcher","params":{"preload":true}}'; then

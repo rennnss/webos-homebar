@@ -24,7 +24,7 @@ context.save = (value, key) => {
 context.settings = context.validSettings({});
 assert.strictEqual(context.settings.wallpaper, 'farm');
 let closes = 0;
-Object.assign(context, {disconnectHome: false, wallpaperHome: false, page: 'apps', appStep: '', buttonStep: '',
+Object.assign(context, {fallbackWallpaper: false, wallpaperHome: false, page: 'apps', appStep: '', buttonStep: '',
     closeHome: () => { closes++; },
     forceActiveFocus() {} });
 context.homePressed();

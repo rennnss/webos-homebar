@@ -77,3 +77,10 @@ with tempfile.TemporaryDirectory() as tmp:
  home.homePressed();rp.wait(300)
  assert win.property('visible') and not home.property('wallpaperHome')
  print('PASS direct HOME toggles without closing')
+ home.closeHome('back');rp.wait(300)
+ for _ in range(2):
+  engine.rootContext().setContextProperty('params',{'wallpaperStart':True,'wakeId':'standby-1'});rp.wait(300)
+  assert win.property('visible') and home.property('wallpaperMode')=='farm'
+ engine.rootContext().setContextProperty('params',{'source':'HOME'});rp.wait(300)
+ assert home.property('wallpaperMode')=='off'
+ print('PASS duplicate standby launches show wallpaper once and the next HOME returns to transparent')

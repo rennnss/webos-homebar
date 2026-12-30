@@ -227,7 +227,7 @@ mkdir -p /var/lib/webosbrew/init.d
 rm -f /var/lib/webosbrew/init.d/77-rawin-launcher   # the hook's name up to 0.14.0
 cp "$HERE/boot-hook.sh" "$HOOK"
 chmod 755 "$HOOK"
-sh "$HOOK"
+sh "$HOOK" --install
 n=0
 until wget -q -O - http://127.0.0.1:8899/ping >/dev/null 2>&1; do
     n=$((n + 1)); [ $n -lt 30 ] || fail "the helper did not start (see: luna-send -n 1 luna://$SERVICE/ping '{}')"

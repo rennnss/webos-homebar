@@ -6,7 +6,7 @@ const timer = () => ({running: false, restart() { this.running = true; }, stop()
 const ctx = {
     foreground: true, monitoring: true, scans: {}, deviceBaseline: {}, missingDevices: {},
     verifyDisconnect: timer(), noticeExpiry: timer(), holdTimer: timer(), okRelease: timer(),
-    settings: {wallpaper: 'deserts'}, wallpaperHome: false, disconnectHome: false,
+    settings: {wallpaper: 'deserts'}, wallpaperHome: false, fallbackWallpaper: false,
     appStep: '', appTarget: null, buttonStep: '', nowId: '', nowTitle: '', inputFocusPending: false,
     valueKey: '', pane: 0, page: 'home', selected: 0, inventoryRevision: 0,
     editIndex: -1, editSourceIndex: -1, editActionIndex: -1, editInputIcon: false,
@@ -31,7 +31,7 @@ function extract(name) {
 vm.createContext(ctx);
 vm.runInContext(['scan','cancelScan','clearScans','deviceMessage','same','inputsFrom','usbFrom',
     'receiveDevices','inventoryKey','savePosition','restorePosition','cancelInventoryPress',
-    'showDisconnectHome','replaceApplications','appById','describe',
+    'showWallpaperHome','replaceApplications','appById','describe',
     'updateForeground','homePressed'].map(extract).join('\n'),ctx);
 const mode = () => vm.runInContext('(function() ' + source.match(/property string wallpaperMode: (\{[\s\S]*?\n    \})/)[1] + ')()', ctx);
 const hdmi = (port, plugged, name) => ({appId: 'com.webos.app.hdmi' + port, port, hdmiPlugIn: plugged,
