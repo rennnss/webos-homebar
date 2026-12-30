@@ -73,6 +73,8 @@ def config_js(spec, version, platform, extra=()):
     filled in there by the installer."""
     inputs = [{"id": "com.webos.app.hdmi%d" % i, "title": "HDMI %d" % i, "detail": "", "present": True} for i in range(1, 5)]
     values = [("version", version), ("platform", platform), ("webos", ""), ("apps", []),
+              ("wallpaperImage", spec.get("wallpaperImage", "file:///var/lib/webosbrew/homebar-media/wallpaper.jpg")),
+              ("wallpaperVideo", spec.get("wallpaperVideo", "file:///var/lib/webosbrew/homebar-media/wallpaper.mp4")),
               ("favourites", spec["favourites"][:7]), ("styles", spec.get("styles", {})),
               ("inputs", inputs), ("excluded", spec.get("excluded", []) + [APP])] + list(extra)
     return (".pragma library\n" + "\n".join(
@@ -89,6 +91,10 @@ def panel_qml():
     start = q.index("    Service {\n        id: launchService")
     end = q.index("    Timer { id: launchTimeout;")
     return q[:start] + bridge + q[end:]
+
+
+def wallpaper_files():
+    return sorted(p for p in (ROOT / "ui/wallpapers").iterdir() if p.suffix in (".jpg", ".mp4"))
 
 
 def input_icon_files():
@@ -115,6 +121,7 @@ def webos10_ipk(spec, version):
         (app_dir + "main.qml", (ROOT / "webos10/app/main.qml").read_bytes()),
         (app_dir + "Panel.qml", panel_qml().encode()),
         (app_dir + "Config.js", config),
+        (app_dir + "WallpaperVideo.qml", (ROOT / "ui/WallpaperVideo.qml").read_bytes()),
         (app_dir + "FavouriteStore.qml", (ROOT / "ui/FavouriteStore.qml").read_bytes()),
         (app_dir + "Strings.js", (ROOT / "ui/Strings.js").read_bytes()),
         (app_dir + "Themes.js", (ROOT / "ui/Themes.js").read_bytes()),
@@ -123,6 +130,7 @@ def webos10_ipk(spec, version):
     ]
     files += [(app_dir + name, (ROOT / "ui" / name).read_bytes()) for name in ("DeviceIcons.js", "DeviceIcon.qml")]
     files += [(app_dir + "input-icons/" + p.name, p.read_bytes()) for p in input_icon_files()]
+    files += [(app_dir + "wallpapers/" + p.name, p.read_bytes()) for p in wallpaper_files()]
     files += [(app_dir + "fonts/" + p.name, p.read_bytes()) for p in sorted((ROOT / "ui/fonts").iterdir())]
     files += [(svc_dir + p.name, p.read_bytes()) for p in sorted((ROOT / "webos10/helper").glob("*.js"))]
     # One copy of the launch-ownership module: the installer's, also the helper's.
@@ -156,10 +164,11 @@ def release_files(spec, version):
         ("LICENSE", (ROOT / "LICENSE").read_bytes()),
         ("README.md", (ROOT / "README.md").read_bytes()),
     ]
-    for name in ("Launcher.qml", "FavouriteStore.qml", "Strings.js", "Themes.js", "About.js", "icon.png"):
+    for name in ("Launcher.qml", "WallpaperVideo.qml", "FavouriteStore.qml", "Strings.js", "Themes.js", "About.js", "icon.png"):
         files.append(("ui/" + name, (ROOT / "ui" / name).read_bytes()))
     files += [("ui/" + name, (ROOT / "ui" / name).read_bytes()) for name in ("DeviceIcons.js", "DeviceIcon.qml")]
     files += [("ui/input-icons/" + p.name, p.read_bytes()) for p in input_icon_files()]
+    files += [("ui/wallpapers/" + p.name, p.read_bytes()) for p in wallpaper_files()]
     files += [("ui/fonts/" + p.name, p.read_bytes()) for p in sorted((ROOT / "ui/fonts").iterdir())]
     for name in ("install.sh", "uninstall.sh", "apply.sh"):
         files.append(("webos4/" + name, (ROOT / "webos4" / name).read_bytes(), exe))

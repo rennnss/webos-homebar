@@ -216,8 +216,7 @@ FocusScope {
     // shows (the time, what is on screen, the weather); hours: the clock's
     // format, "24" or "12"; units: the temperature's, "auto" (by the TV's
     // region), "c" or "f"; title: the big name of the focused app on Home and
-    // Apps; hints: the key hints on the bottom line; timeout: seconds without
-    // input before closing (zero is off); beta: updates also offer test builds
+    // Apps; hints: the key hints on the bottom line; beta: updates also offer test builds
     // (GitHub pre-releases).
     property var settings: validSettings({})
     property string systemLang: ""
@@ -566,27 +565,6 @@ FocusScope {
     // BACK differently as System HOME on webOS 11 (webos10/app/main.qml).
     property string closeReason: ""
     function closeHome(reason) { closeReason = reason || "back"; closeRequested(); }
-    function backgroundClosable() {
-        return foreground && ready && page !== "settings" && !launching && !railEditing && !editInputIcon && pendingRemoval === ""
-            && appStep === "" && buttonStep === "" && modeConfirm === "";
-    }
-    // The timeout deliberately counts only actual input. Qt can send hover
-    // events for a pointer that has not moved, so pointerMoved() calls this
-    // only after its coordinate check; keys, clicks and wheel scrolls call it
-    // directly. Zero keeps the feature off.
-    function noteActivity() {
-        if (settings.timeout > 0 && foreground && visible && page !== "settings") inactivityTimer.restart();
-    }
-    onSettingsChanged: noteActivity()
-    Timer {
-        id: inactivityTimer
-        repeat: false
-        interval: Math.max(1, settings.timeout) * 1000
-        onTriggered: {
-            if (settings.timeout > 0 && foreground && visible && page !== "settings" && !okHeld)
-                timeoutRequested();
-        }
-    }
     // Qt sends hover when an item appears or moves under a resting pointer.
     // Compare window coordinates, so a tile's lift/scale cannot move focus.
     // The first event after opening only records where the pointer is.
@@ -596,7 +574,6 @@ FocusScope {
         var p = item.mapToItem(null, mouse.x, mouse.y), first = pointerAt.x < 0;
         var moved = !first && (Math.abs(p.x - pointerAt.x) > 2 || Math.abs(p.y - pointerAt.y) > 2);
         pointerAt = Qt.point(p.x, p.y);
-        if (moved) noteActivity();
         // Keys can hide the Magic Remote cursor. Keep their focus even if Qt
         // delivers hover during that transition; a held OK keeps its target.
         return moved && foreground && visible && Date.now() >= pointerBlockedUntil && !okHeld && editIndex < 0 && editSourceIndex < 0 && editActionIndex < 0;
@@ -626,8 +603,7 @@ FocusScope {
             {title: "PicCap", id: "org.webosbrew.piccap", symbol: "light", optional: true},
             {title: "Homebrew Channel", id: "org.webosbrew.hbchannel", symbol: "plus"},
             {title: "LG Content Store", id: "com.webos.app.discovery", symbol: "bag"},
-            {title: t("stock_home"), action: "stock", symbol: "home", stock: true},
-            {title: t("back_to_picture"), action: "close", symbol: "back"}
+            {title: t("stock_home"), action: "stock", symbol: "home", stock: true}
         ];
         // PicCap only where it is installed; LG's Home only where it is reachable.
         return list.filter(function(x) {
@@ -721,11 +697,11 @@ FocusScope {
         var weather = s.weather !== false;
         var groups = [
             {title: "grp_about", keys: ["about"]},
-            {title: "grp_look", keys: ["lang", "theme", "shade", "size", "favSize", "levelRow", "motion"]},
+            {title: "grp_look", keys: ["lang", "theme", "wallpaper", "shade", "size", "favSize", "levelRow", "motion"]},
             // Live TV is switched with the inputs, so the row stays one list.
             {title: "grp_home", keys: ["rowOrder", "sources", "homeShortcuts"].concat(s.homeCloseApps === true && memory ? ["closeAppsMode"] : [])},
             {title: "grp_inputs", keys: ["inputText"].concat(s.title !== false ? ["inputHeading"] : []).concat(["inputOverflow"])},
-            {title: "grp_screen", keys: ["title", "hints", "timeout"]},
+            {title: "grp_screen", keys: ["title", "hints"]},
             {title: "grp_apps", keys: ["sort", "showHidden"]},
             {title: "grp_bar", keys: ["topBar", "hours"].concat(weather ? ["place", "units", "temperature"] : [])},
             {title: "grp_remote", keys: (exitTarget ? ["exitTo"] : []).concat(modes && button ? ["button"] : [])},
@@ -753,11 +729,11 @@ FocusScope {
     // One setting as the menu shows it: its name, its value's name (or an
     // action's status), and what OK does with it.
     function settingFor(key) {
-        var names = {lang: "set_language", theme: "set_theme", size: "set_size", motion: "set_motion", shade: "set_shade", sort: "set_sort",
+        var names = {lang: "set_language", theme: "set_theme", wallpaper: "set_wallpaper", size: "set_size", motion: "set_motion", shade: "set_shade", sort: "set_sort",
                      showHidden: "set_hidden", exitTo: "set_exit", hours: "set_hours", title: "set_title", backup: "set_backup",
                      restore: "set_restore", update: "set_update", beta: "set_beta",
                      place: "set_place", units: "set_units", temperature: "set_temperature", about: "set_about", hints: "set_hints",
-                     mode: "set_mode", timeout: "set_timeout", restart: "set_restart_homebar",
+                     mode: "set_mode", restart: "set_restart_homebar",
                      sources: "set_sources", inputText: "set_input_text", inputHeading: "set_input_heading", inputOverflow: "set_input_overflow", homeShortcuts: "set_home_shortcuts", rowOrder: "set_row_order", favSize: "set_fav_size", levelRow: "set_level_row",
                      closeAppsMode: "set_close_apps_mode", button: "set_button",
                      topBar: "set_topbar"};
@@ -788,6 +764,9 @@ FocusScope {
         for (var i=0; i<allInputs.length; i++) if (allInputs[i].id === id) return allInputs[i].title;
         return "HDMI " + id.slice(-1);
     }
+    function wallpaperPresets() {
+        return ["moraine", "iceland", "newyork", "tokyo", "carina", "quintet"];
+    }
     // The values of a setting, in the order the menu shows them. The BACK
     // target uses every physical input, including those hidden on the rail.
     function optionsFor(key, language, inputList) {
@@ -798,6 +777,15 @@ FocusScope {
         } else if (key === "lang") {
             list.push({id: "system", title: Strings.format(t("val_system"), {lang: Strings.names[Strings.supported(systemLang) || "en"]})});
             for (i=0; i<Strings.languages.length; i++) list.push({id: Strings.languages[i], title: Strings.names[Strings.languages[i]]});
+        } else if (key === "wallpaper") {
+            list.push({id: "off", title: t("val_off")});
+            var titles = {moraine: "Moraine Lake", iceland: "Iceland Falls", newyork: "New York",
+                          tokyo: "Tokyo Station", carina: "Cosmic Cliffs", quintet: "Stephan’s Quintet"};
+            list.push({id: "farm", title: "Farm Morning"}, {id: "deserts", title: "Deserts"});
+            wallpaperPresets().forEach(function(id) {
+                list.push({id: id, title: titles[id]});
+            });
+            list.push({id: "image", title: t("wall_image")}, {id: "video", title: t("wall_video")});
         } else if (key === "theme") {
             for (i=0; i<Themes.ids.length; i++) list.push({id: Themes.ids[i], title: t("theme_" + Themes.ids[i])});
         } else if (key === "size") {
@@ -840,12 +828,6 @@ FocusScope {
                     {id: "c", title: t("val_units_c")}, {id: "f", title: t("val_units_f")}];
         } else if (key === "temperature") {
             list = [{id: "standard", title: t("val_temperature_standard")}, {id: "apparent", title: t("val_temperature_apparent")}];
-        } else if (key === "timeout") {
-            list = [{id: 0, title: t("val_timeout_off")}];
-            for (i=0; i<[3, 5, 10, 15, 20, 30, 45, 60].length; i++) {
-                var seconds = [3, 5, 10, 15, 20, 30, 45, 60][i];
-                list.push({id: seconds, title: Strings.format(t("val_timeout_seconds"), {seconds: seconds})});
-            }
         } else if (key === "hours") {
             list = [{id: "24", title: t("val_hours_24")}, {id: "12", title: t("val_hours_12")}];
         } else if (key === "title") {
@@ -962,13 +944,14 @@ FocusScope {
         if (key === "beta" && isUpdateIdle()) updateStep("check");
         if (key === "weather" && value) loadWeather();
         if ((key === "statCpu" || key === "statMem" || key === "statNet") && value) loadStats();
-        if (key === "timeout") noteActivity();
     }
     // The settings as saved, each checked, with the defaults for the rest.
     function validSettings(s) {
         s = s && typeof s === "object" ? s : {};
         return {
             lang: s.lang === "system" || Strings.languages.indexOf(s.lang) >= 0 ? s.lang : "system",
+            wallpaper: s.wallpaper === undefined ? "farm" :
+                       wallpaperPresets().concat(["farm", "deserts", "image", "video"]).indexOf(s.wallpaper) >= 0 ? s.wallpaper : "off",
             theme: Themes.ids.indexOf(s.theme) >= 0 ? s.theme : "default",
             size: ["normal", "large", "larger"].indexOf(s.size) >= 0 ? s.size : "normal",
             motion: s.motion !== false,
@@ -1019,7 +1002,6 @@ FocusScope {
             hours: s.hours === "12" ? "12" : "24",
             title: s.title !== false,
             hints: s.hints !== false,
-            timeout: [3, 5, 10, 15, 20, 30, 45, 60].indexOf(s.timeout) >= 0 ? s.timeout : 0,
             beta: s.beta === true
         };
     }
@@ -1646,7 +1628,6 @@ FocusScope {
         if (editInputIcon) { editInputIcon = false; return; }
         message = "";
         if (item.action === "stock") { stockRequested(); return; }
-        if (item.action === "close") { closeHome(); return; }
         if (item.action === "setting") {
             if (pane === 1 && valueKey === "mode") { chooseMode(); return; }
             if (pane === 1) pane = 0; else enterValues(); return; }
@@ -1818,21 +1799,33 @@ FocusScope {
         if (page !== "home" || editIndex >= 0 || editSourceIndex >= 0 || editActionIndex >= 0) return false;
         return favAt(selected) >= 0 || sourceAt(selected) >= 0 || actionAt(selected) >= 0;
     }
-    // The HOME button, pressed again while the panel is up, reaches it as
-    // Qt.Key_Super_L (the first press only opens it: LG's Home is launched, no
-    // key arrives). Like BACK it closes the panel; the moment after the panel
-    // opened is ignored, in case the opening press is still being released.
+    // Each foreground session starts over the current card. Only the
+    // second HOME (or an explicit settings preview) loads wallpaper media.
+    property bool wallpaperHome: false
+    readonly property string wallpaperMode: foreground && (wallpaperHome ||
+        (page === "settings" && pane === 1 && valueKey === "wallpaper")) ? settings.wallpaper : "off"
+    readonly property string videoBase: wallpaperMode === "farm" ? "farm-morning.processed" :
+                                        wallpaperMode === "deserts" ? "deserts-processed" : ""
+    function homePressed() {
+        if (appStep !== "") closeAppMenu();
+        if (buttonStep !== "") { buttonStep = ""; buttonCapture++; }
+        editInputIcon = false; modeConfirm = ""; pendingRemoval = "";
+        editIndex = -1; editSourceIndex = -1; editActionIndex = -1;
+        if (page !== "home") { page = "home"; selected = 0; }
+        pane = 0;
+        wallpaperHome = settings.wallpaper !== "off" && !wallpaperHome;
+        forceActiveFocus();
+    }
     property real foregroundSince: 0
     function isHomeKey(key) { return key === Qt.Key_Super_L; }
     // EXIT, which webOS sends for a held BACK: it closes the panel from any
     // page, on its release like BACK.
     function isExit(key) { return key === WebOS.Key_webOS_Exit; }
     Keys.onPressed: {
-        noteActivity();
         if (isExit(event.key)) { event.accepted = true; return; }
         if (isHomeKey(event.key)) {
             event.accepted = true;
-            if (!event.isAutoRepeat && editIndex < 0 && Date.now() - foregroundSince > 600) closeHome("home");
+            if (!event.isAutoRepeat && editIndex < 0 && Date.now() - foregroundSince > 120) homePressed();
             return;
         }
         // The mode popups take every key while they are up; BACK answers No.
@@ -1946,11 +1939,11 @@ FocusScope {
     }
     onPageChanged: {
         pendingRemoval = "";
-        if (page === "settings") { menuLoaded = true; inactivityTimer.stop(); } else noteActivity();
+        if (page === "settings") menuLoaded = true;
         noteMenuKey();
     }
     onForegroundChanged: {
-        if (foreground) noteActivity();
+        wallpaperHome = false;
         menuHover = -1; valueHover = -1;
         pointerAt = Qt.point(-1, -1);
         pressing = false; okHeld = false; longFired = false; holdTimer.stop(); okRelease.stop();
@@ -1980,7 +1973,7 @@ FocusScope {
         loadInputs();
         if (foreground) { foregroundInfo.callService({extraInfo: true}); dailyUpdateCheck(); }
     }
-    onVisibleChanged: { pointerAt = Qt.point(-1, -1); if (visible && foreground) { forceActiveFocus(); noteActivity(); } }
+    onVisibleChanged: { pointerAt = Qt.point(-1, -1); if (visible && foreground) { forceActiveFocus(); } }
     Component.onCompleted: tick()
     // The clock changes on the minute: each tick sets the next one for when
     // the minute turns, so the bar is never half a minute behind.
@@ -2470,6 +2463,35 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: shell.dur(180); easing.type: Easing.OutCubic } }
         Behavior on lift { NumberAnimation { duration: shell.dur(180); easing.type: Easing.OutCubic } }
 
+        // Release media when Home closes, even if its host stays resident.
+        Image {
+            id: wallpaperImage
+            anchors.fill: parent
+            asynchronous: true
+            cache: false
+            fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(Math.max(1, width), Math.max(1, height))
+            source: {
+                var mode = shell.wallpaperMode;
+                if (shell.videoBase) return Qt.resolvedUrl("wallpapers/" + shell.videoBase + ".jpg");
+                if (mode === "image" || (mode === "video" && wallpaperPlayer.failed))
+                    return Config.wallpaperImage;
+                return shell.wallpaperPresets().indexOf(mode) >= 0
+                    ? Qt.resolvedUrl("wallpapers/" + mode + ".jpg") : "";
+            }
+        }
+        Loader {
+            id: wallpaperPlayer
+            anchors.fill: parent
+            active: shell.videoBase !== "" || shell.wallpaperMode === "video"
+            source: "WallpaperVideo.qml"
+            readonly property url mediaUrl: shell.videoBase ? Qt.resolvedUrl("wallpapers/" + shell.videoBase + ".mp4")
+                                              : shell.wallpaperMode === "video" ? Config.wallpaperVideo : ""
+            readonly property bool failed: status === Loader.Error || (item !== null && item.failed)
+            onLoaded: item.source = mediaUrl
+            onMediaUrlChanged: if (item) item.source = mediaUrl
+        }
+
         // Shade only under the name and the rail, in the lower part of the
         // screen; the rest of the picture stays as it is. Under the settings
         // menu the whole screen is shaded.
@@ -2509,17 +2531,6 @@ FocusScope {
                 GradientStop { position: 0; color: Qt.rgba(shell.glowColor.r, shell.glowColor.g, shell.glowColor.b, 0.34) }
                 GradientStop { position: 0.72; color: Qt.rgba(shell.glowColor.r, shell.glowColor.g, shell.glowColor.b, 0) }
             }
-        }
-
-        // A click with the pointer where there is no tile closes Homebar, on
-        // every page but the settings menu, as LG's own input list closes on
-        // a click above it. Under everything else, so a tile, pill or button
-        // takes its own clicks; not while a tile is edited or a popup is up.
-        MouseArea {
-            id: backgroundPointer
-            anchors.fill: parent
-            enabled: shell.backgroundClosable()
-            onClicked: { shell.noteActivity(); if (shell.backgroundClosable()) shell.closeHome("pointer"); }
         }
 
         // Status: what is underneath, the weather, then the clock (each can be
@@ -2721,7 +2732,7 @@ FocusScope {
                     onEntered: { if (shell.pointerMoved(cellPointer, {x: mouseX, y: mouseY})) shell.selected=cell.navIndex; }
                     onPositionChanged: { if (shell.pointerMoved(cellPointer, mouse)) shell.selected=cell.navIndex; }
                     property bool held: false
-                    onPressed: { held = false; shell.noteActivity(); }
+                    onPressed: { held = false; }
                     onPressAndHold: { held = true; shell.selected=cell.navIndex; shell.secondaryAction(); }
                     onClicked: { if (held) return; shell.selected=cell.navIndex; shell.activate(shell.itemAt(cell.navIndex)); }
                 }
@@ -2792,7 +2803,7 @@ FocusScope {
                     onEntered: { if (shell.pointerMoved(glyphPointer, {x: mouseX, y: mouseY})) shell.selected=glyphCell.navIndex; }
                     onPositionChanged: { if (shell.pointerMoved(glyphPointer, mouse)) shell.selected=glyphCell.navIndex; }
                     property bool held: false
-                    onPressed: { held = false; shell.noteActivity(); }
+                    onPressed: { held = false; }
                     onPressAndHold: { held = true; shell.selected=glyphCell.navIndex; shell.secondaryAction(); }
                     onClicked: { if (held) return; shell.selected=glyphCell.navIndex; shell.activate(shell.itemAt(glyphCell.navIndex)); }
                 }
@@ -2941,7 +2952,7 @@ FocusScope {
                     onEntered: { if (shell.pointerMoved(pillPointer, {x: mouseX, y: mouseY})) shell.selected=pill.navIndex; }
                     onPositionChanged: { if (shell.pointerMoved(pillPointer, mouse)) shell.selected=pill.navIndex; }
                     property bool held: false
-                    onPressed: { held = false; shell.noteActivity(); }
+                    onPressed: { held = false; }
                     onPressAndHold: { held = true; shell.selected=pill.navIndex; shell.secondaryAction(); }
                     onClicked: { if (held) return; shell.selected=pill.navIndex; shell.activate(shell.itemAt(pill.navIndex)); }
                 }
@@ -3015,7 +3026,7 @@ FocusScope {
                     onEntered: { if (shell.pointerMoved(tvPointer, {x: mouseX, y: mouseY})) shell.selected = tvCell.navIndex; }
                     onPositionChanged: { if (shell.pointerMoved(tvPointer, mouse)) shell.selected = tvCell.navIndex; }
                     property bool held: false
-                    onPressed: { held = false; shell.noteActivity(); }
+                    onPressed: { held = false; }
                     onPressAndHold: { held = true; shell.selected = tvCell.navIndex; shell.secondaryAction(); }
                     onClicked: { if (held) return; shell.selected = tvCell.navIndex; shell.activate(shell.itemAt(tvCell.navIndex)); }
                 }
@@ -3157,7 +3168,6 @@ FocusScope {
                         MouseArea {
                             anchors.fill: parent; enabled: parent.available
                             onClicked: {
-                                shell.noteActivity();
                                 if (modelData === "▲") shell.editInputIcon = true;
                                 else if (editControls.forFavourite) shell.moveFavourite(shell.editIndex, shell.editIndex + (modelData === "‹" ? -1 : 1));
                                 else if (editControls.forShortcut) shell.moveHomeAction(shell.editActionIndex, shell.editActionIndex + (modelData === "‹" ? -1 : 1));
@@ -3225,7 +3235,7 @@ FocusScope {
                         opacity: Math.abs(modelData) === 2 ? 0.45 : 1
                         DeviceIcon { visible: parent.choice.id !== "tv"; anchors.centerIn: parent; width: shell.px(48); height: width; iconId: parent.choice.id === "tv" ? "tv-screen" : parent.choice.id; ink: modelData === 0 ? shell.theme.onFocus : shell.ink }
                         Text { visible: parent.choice.id === "tv"; anchors.centerIn: parent; text: "TV"; font.family: shell.fontName; font.bold: true; font.pixelSize: shell.pt(21); color: modelData === 0 ? shell.theme.onFocus : shell.ink }
-                        MouseArea { anchors.fill: parent; onClicked: { shell.noteActivity(); shell.cycleInputIcon(modelData); } }
+                        MouseArea { anchors.fill: parent; onClicked: { shell.cycleInputIcon(modelData); } }
                     }
                 }
             }
@@ -3249,11 +3259,11 @@ FocusScope {
                     text: "▼  " + shell.t("hint_close_icons"); color: shell.warning
                     font.family: shell.fontName; font.pixelSize: shell.pt(14)
                 }
-                MouseArea { anchors.fill: parent; onClicked: { shell.noteActivity(); shell.editInputIcon = false; } }
+                MouseArea { anchors.fill: parent; onClicked: { shell.editInputIcon = false; } }
             }
             MouseArea {
                 anchors.fill: parent; acceptedButtons: Qt.NoButton
-                onWheel: { shell.noteActivity(); var delta = wheel.angleDelta.y || wheel.pixelDelta.y; if (delta) shell.cycleInputIcon(delta > 0 ? -1 : 1); }
+                onWheel: { var delta = wheel.angleDelta.y || wheel.pixelDelta.y; if (delta) shell.cycleInputIcon(delta > 0 ? -1 : 1); }
             }
         }
 
@@ -3317,7 +3327,7 @@ FocusScope {
             visible: shell.page === "apps"
             x: appGrid.x; y: appGrid.y; width: appGrid.width; height: appGrid.height
             acceptedButtons: Qt.NoButton
-            onWheel: { shell.noteActivity(); appGrid.scrollWheel(wheel); }
+            onWheel: { appGrid.scrollWheel(wheel); }
         }
         Rectangle {
             visible: page === "apps" && appGrid.contentHeight > appGrid.height
@@ -3521,7 +3531,6 @@ FocusScope {
                                         onEntered: hoverRow({x: mouseX, y: mouseY})
                                         onPositionChanged: hoverRow(mouse)
                                         onExited: { if (shell.menuHover === modelData.index) shell.menuHover = -1; }
-                                        onPressed: shell.noteActivity()
                                         onClicked: { shell.menuHover = -1; shell.pane = 0; shell.selected = modelData.index; shell.activate(shell.itemAt(modelData.index)); }
                                     }
                                 }
@@ -3539,7 +3548,7 @@ FocusScope {
                 MouseArea {
                     x: menuList.x; y: menuList.y; width: menuList.width; height: menuList.height
                     acceptedButtons: Qt.NoButton
-                    onWheel: { shell.noteActivity(); menuList.scrollWheel(wheel); }
+                    onWheel: { menuList.scrollWheel(wheel); }
                 }
                 // The list's edges fade into the card, so a row cut by the edge
                 // does not look cut.
@@ -3696,7 +3705,6 @@ FocusScope {
                         MouseArea {
                             anchors.fill: parent; acceptedButtons: Qt.NoButton
                             onWheel: {
-                                shell.noteActivity();
                                 var delta = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : wheel.angleDelta.y / 120 * shell.px(90);
                                 modeHelp.contentY = Math.max(0, Math.min(modeHelp.contentY - delta, modeHelp.contentHeight - modeHelp.height));
                             }
@@ -3757,7 +3765,6 @@ FocusScope {
                         x: valueList.x; y: valueList.y; width: valueList.width; height: valueList.height; z: 2
                         visible: valueList.visible; acceptedButtons: Qt.NoButton
                         onWheel: {
-                            shell.noteActivity();
                             var delta = wheel.pixelDelta.y || wheel.angleDelta.y / 120 * menu.rowHeight * 2;
                             shell.pointerBlockedUntil = Date.now() + 200;
                             valueList.contentY = Math.max(0, Math.min(valueList.contentY-delta, valueList.contentHeight-valueList.height));
@@ -3822,7 +3829,6 @@ FocusScope {
                                         onEntered: hoverValue({x: mouseX, y: mouseY})
                                         onPositionChanged: hoverValue(mouse)
                                         onExited: { if (shell.valueHover === index) shell.valueHover = -1; }
-                                        onPressed: shell.noteActivity()
                                         onClicked: {
                                             shell.valueHover = -1; shell.pane = 1; shell.valueIndex = index;
                                             if (shell.valueKey === "mode") shell.chooseMode(); else if (shell.valueToggles) shell.toggleValue(); else shell.applyValue();
@@ -3854,7 +3860,7 @@ FocusScope {
         color: Qt.rgba(0, 0, 0, 0.62)
         MouseArea {
             anchors.fill: parent
-            onClicked: { shell.noteActivity(); if (shell.modeConfirm !== "") shell.answerMode(false); else shell.ackModeDone(); }
+            onClicked: { if (shell.modeConfirm !== "") shell.answerMode(false); else shell.ackModeDone(); }
         }
         Rectangle {
             id: modeCard
@@ -3893,7 +3899,7 @@ FocusScope {
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: { shell.noteActivity(); if (shell.modeConfirm !== "") shell.answerMode(parent.yes); else shell.ackModeDone(); }
+                                onClicked: { if (shell.modeConfirm !== "") shell.answerMode(parent.yes); else shell.ackModeDone(); }
                             }
                         }
                     }
@@ -3912,7 +3918,7 @@ FocusScope {
         color: Qt.rgba(0, 0, 0, 0.62)
         MouseArea {
             anchors.fill: parent
-            onClicked: { shell.noteActivity(); if (shell.buttonStep !== "saving" && shell.buttonStep !== "unpinning") shell.closeButton(); }
+            onClicked: { if (shell.buttonStep !== "saving" && shell.buttonStep !== "unpinning") shell.closeButton(); }
         }
         Rectangle {
             anchors.centerIn: parent
@@ -3953,7 +3959,6 @@ FocusScope {
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: {
-                                    shell.noteActivity();
                                     if (shell.buttonStep === "done") shell.closeButton();
                                     else { shell.buttonUnpin = parent.unpin; shell.answerButtonMenu(); }
                                 }
@@ -3975,7 +3980,7 @@ FocusScope {
         color: Qt.rgba(0, 0, 0, 0.62)
         MouseArea {
             anchors.fill: parent
-            onClicked: { shell.noteActivity(); if (shell.appStep === "confirm") shell.answerUninstall(false); else shell.closeAppMenu(); }
+            onClicked: { if (shell.appStep === "confirm") shell.answerUninstall(false); else shell.closeAppMenu(); }
         }
         Rectangle {
             anchors.centerIn: parent
@@ -4019,7 +4024,7 @@ FocusScope {
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: { shell.noteActivity(); shell.appChoice = index; shell.chooseAppItem(); }
+                                onClicked: { shell.appChoice = index; shell.chooseAppItem(); }
                             }
                         }
                     }
@@ -4044,7 +4049,7 @@ FocusScope {
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: { shell.noteActivity(); if (shell.appStep === "confirm") shell.answerUninstall(parent.yes); else shell.closeAppMenu(); }
+                                onClicked: { if (shell.appStep === "confirm") shell.answerUninstall(parent.yes); else shell.closeAppMenu(); }
                             }
                         }
                     }

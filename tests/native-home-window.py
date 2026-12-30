@@ -22,13 +22,15 @@ with tempfile.TemporaryDirectory() as tmp:
  print('PASS cold native parameters start hidden')
  engine.rootContext().setContextProperty('params',{'source':'HOME'});rp.wait(250)
  assert win.property('visible') is True
- print('PASS first HOME shows preloaded host')
+ home=[o for o in win.findChildren(object) if o.property('closeReason') is not None][0]
+ assert home.property('wallpaperMode') == 'off'
+ print('PASS first HOME shows transparent host')
+ engine.rootContext().setContextProperty('params',{'source':'again'});rp.wait(300)
+ assert win.property('visible') and home.property('wallpaperMode') == 'farm'
+ print('PASS second HOME shows wallpaper')
  engine.rootContext().setContextProperty('params',{});rp.wait(300)
- assert win.property('visible') is False
- print('PASS second HOME hides host')
- engine.rootContext().setContextProperty('params',{});rp.wait(300)
- assert win.property('visible') is True
- print('PASS repeated empty params still show on next HOME')
+ assert win.property('visible') and home.property('wallpaperMode') == 'off'
+ print('PASS third HOME returns to transparent Homebar')
  # A webOS 11 TV: the panel's window was still shown but had lost the focus to
  # the picture; HOME must bring it up, not take it for "close".
  from PySide6.QtGui import QWindow
@@ -70,6 +72,8 @@ with tempfile.TemporaryDirectory() as tmp:
  rp.wait(1000);assert win.property('visible') is False,'no relaunch came: hidden anyway'
  print('PASS back-mode home asks the app manager, and hides after a second without an answer')
  engine.rootContext().setContextProperty('params',{'n':4});rp.wait(300)
- home.setProperty('httpCalls',[]);win.setProperty('backMode','');home.closeHome('home');rp.wait(300)
- assert win.property('visible') is False and not any('launch' in c for c in home.property('httpCalls')),'a HOME key close launches nothing'
- print('PASS a HOME that reached the panel as a key only hides it')
+ home.homePressed();rp.wait(300)
+ assert win.property('visible') and home.property('wallpaperHome')
+ home.homePressed();rp.wait(300)
+ assert win.property('visible') and not home.property('wallpaperHome')
+ print('PASS direct HOME toggles without closing')

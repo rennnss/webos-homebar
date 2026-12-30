@@ -115,6 +115,7 @@ def panel(app_dir):
         (app_dir / name).write_bytes((ROOT / "ui" / name).read_bytes())
     for name in ("DeviceIcons.js", "DeviceIcon.qml"):
         (app_dir / name).write_bytes((ROOT / "ui" / name).read_bytes())
+    shutil.copytree(ROOT / "ui/wallpapers", app_dir / "wallpapers")
     shutil.copytree(ROOT / "ui/input-icons", app_dir / "input-icons")
     apps = []
     for app_id, title, color in APPS:
@@ -199,7 +200,6 @@ def main():
             scene("settings-input-text", page="settings", setting="inputText", pane=1, valueIndex=2),
             scene("settings-input-overflow", page="settings", setting="inputOverflow", pane=1, valueIndex=1),
             scene("settings-hints", page="settings", setting="hints", settings=dict(theme, hints=False)),
-            scene("settings-timeout", page="settings", setting="timeout", pane=1, valueIndex=3, settings=dict(theme, timeout=10)),
             scene("settings-values", page="settings", setting="theme", pane=1, valueIndex=3),
             scene("home-larger", page="home", selected=8, settings=dict(theme, size="larger")),
             scene("home-nohints", page="home", selected=0, settings=dict(theme, hints=False)),

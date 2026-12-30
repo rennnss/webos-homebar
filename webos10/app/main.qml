@@ -2,7 +2,7 @@
 // shared panel (Panel.qml, generated from ui/Launcher.qml by tools/build.py)
 // in a developer QML overlay window run by qml-runner. HOME relaunches the
 // app; qml-runner resets the "params" context property, which shows the
-// panel, or hides it when it is already up. BACK hides the window but keeps
+// transparent panel, then alternates wallpaper and transparent views. BACK hides the window but keeps
 // the process, so the next HOME is a show, not a start. The boot hook
 // launches the app with {"preload": true}: then the window is shown for a
 // moment with nothing drawn (so the app manager takes its loading spinner
@@ -89,7 +89,7 @@ WebOSWindow {
         }
         afterBack.count = 0; afterBack.interval = 600; afterBack.restart();
     }
-    // "key" and "home": the relaunch they bring hides the panel as HOME does; if
+    // "key" and "home": the relaunch they bring must still hide the panel; if
     // none comes, the panel is hidden anyway.
     Timer { id: backFallback; interval: 1000; onTriggered: if (win.visible && home.foreground) { note("BACK close: no relaunch came; hiding"); hide(); } }
     // What the TV has in front after a BACK close, twice: whether Home still
@@ -159,7 +159,7 @@ WebOSWindow {
     onActiveChanged: if (initialized) note("window " + (active ? "active" : "inactive"))
     onVisibleChanged: if (initialized) note("window " + (visible ? "shown" : "hidden"))
 
-    // Each launch: HOME while the panel is up hides it, otherwise shows it;
+    // HOME alternates between transparent and wallpaper views;
     // the boot hook's preload only makes sure the process is there.
     onLaunchParamsChanged: {
         if (!initialized) return;
@@ -172,8 +172,9 @@ WebOSWindow {
         // is not on screen (after the TV wakes from standby, or under LG's
         // screensaver), and showing it again changes nothing: it is unmapped
         // and mapped anew. Before, that took a second HOME (the first hid it).
-        if (win.visible && home.foreground && win.active) { note("-> hide"); hide(); }
-        else if (win.visible) { note("-> map again"); hideTimer.stop(); win.visible = false; remapTimer.restart(); }
+        if (backFallback.running) { backFallback.stop(); hide(); return; }
+        if (win.visible && home.foreground && win.active) { home.homePressed(); }
+        else if (win.visible) { note("-> map again"); hideTimer.stop(); home.foreground = false; win.visible = false; remapTimer.restart(); }
         else { note("-> show"); show(); }
     }
     Timer { id: remapTimer; interval: 60; onTriggered: show() }
@@ -200,6 +201,7 @@ WebOSWindow {
         } catch (e) { note("claims: " + e); }
     }
     function hide() {
+        backFallback.stop();
         home.foreground = false;   // runs the panel's 180 ms fade-out
         hideTimer.restart();
     }

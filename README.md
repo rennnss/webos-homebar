@@ -21,7 +21,7 @@ Homebar is a home screen for rooted LG webOS TVs. Press HOME and a bar comes
 up at the bottom of the screen, over whatever is playing: your favourite apps,
 the TV's inputs with the device on each, all your apps, every input and USB
 drive, and a System page.
-The picture stays where it is. Press HOME again, or BACK, and it is gone.
+HOME opens the transparent bar. Further presses alternate between the wallpaper and the current picture. Only BACK dismisses the Home row.
 
 ## Highlights
 
@@ -88,6 +88,53 @@ The picture stays where it is. Press HOME again, or BACK, and it is gone.
   in *Launcher settings → After holding BACK*.
 - Nothing of LG's is uninstalled, and the TV's system partition is not
   written to. The uninstaller gives LG's Home back at once.
+
+## Wallpaper (this fork)
+
+Build with `python3 tools/build.py` and use `dist/rawin-launcher.tar.gz` in
+the install steps below. The upstream download and updater replace this feature.
+
+The repository includes six 3840 × 2160 photographs, cropped to 16:9
+without upscaling. Builds work offline. To restore missing photos, run
+`python3 tools/wallpapers.py` with curl and macOS sips or Pillow installed.
+Open **Launcher
+settings → Look → Wallpaper** for offline previews. **Off** keeps the TV
+picture visible on every HOME press. The TV may render Homebar at a lower resolution.
+
+**Farm Morning** (default) and **Deserts** are bundled 4K videos. They loop
+silently on the second HOME press. Each has a matching still for startup
+and TVs without video support. The first press after closing always shows
+the transparent bar. The Wallpaper menu previews selections immediately.
+
+![Six wallpaper previews in menu order](docs/wallpapers.jpg)
+
+| Wallpaper | Photographer or image credit | License for the cropped image |
+| --- | --- | --- |
+| [Moraine Lake](https://commons.wikimedia.org/wiki/File:The_Moraine_Lake_landscape_(Unsplash).jpg) | Ezra Jeffrey | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Iceland Falls](https://commons.wikimedia.org/wiki/File:Waterfall_in_Iceland_(Unsplash).jpg) | Alexandre Godreau | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [New York](https://commons.wikimedia.org/wiki/File:The_New_York_City_Skyline_at_night.jpg) | Bruce Emmerling | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| [Tokyo Station](https://commons.wikimedia.org/wiki/File:Tokyo_station_night.jpg) | Procrastinator acc | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Cosmic Cliffs](https://esawebb.org/images/weic2205a/) | NASA, ESA, CSA, and STScI | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Stephan’s Quintet](https://esawebb.org/images/weic2208a/) | NASA, ESA, CSA, and STScI | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+### Use your own image or video
+
+1. On the rooted TV, run `mkdir -p /var/lib/webosbrew/homebar-media`.
+2. Copy a JPEG named `wallpaper.jpg`, an MP4 named `wallpaper.mp4`, or both
+   into that directory using SFTP. Make the files readable by Homebar.
+   For video, try a short 1080p H.264 clip without an audio track.
+3. Open **Launcher settings → Look → Wallpaper**. Use the arrows to preview
+   **Image** or **Video** and press OK to leave the list. **Off** restores
+   the original transparent background and is the default.
+
+Homebar crops the picture to fill the screen. Video loops silently while
+Homebar is open and releases the player on close. Video needs Qt Multimedia
+and a compatible decoder on the TV. If the player reports an error, Homebar
+tries the image, then leaves the background transparent. Close and reopen
+Homebar after replacing a file. Backups store the selection only.
+
+For other media locations, edit the `wallpaperImage` and `wallpaperVideo`
+file URLs in `config/launcher.json` before building.
 
 ## How Homebar opens
 

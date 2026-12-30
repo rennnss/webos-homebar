@@ -33,18 +33,9 @@ with tempfile.TemporaryDirectory() as tmp:
  ok(js('shell.closeIds([], "")')==[])
  js('shell.notice="";shell.runCloseApps()');ok(js('shell.notice')=='closeAppsCalled','the shortcut still goes through closeAppsService')
 
- # A click on no tile closes Homebar: where it may.
  scene()
- for page in ['home','apps','inputs','system']:
-  js('shell.page="%s";shell.selected=0'%page);ok(js('shell.backgroundClosable()'),page)
- js('shell.page="settings"');ok(not js('shell.backgroundClosable()'),'settings menu')
- js('shell.page="home";shell.selected=0;shell.secondaryAction()');ok(js('shell.editIndex')==0 and not js('shell.backgroundClosable()'),'editing')
- js('shell.editIndex=-1');ok(js('shell.backgroundClosable()'))
- for popup in ['shell.appStep="menu"','shell.buttonStep="wait"','shell.modeConfirm="native"','shell.pendingRemoval="x"']:
-  js(popup);ok(not js('shell.backgroundClosable()'),popup)
-  js('shell.appStep="";shell.buttonStep="";shell.modeConfirm="";shell.pendingRemoval=""')
- js('shell.closeReason=""');js('shell.closeHome("pointer")');ok(js('shell.closeReason')=='pointer')
-
+ ok(not js('shell.tools.some(function(item) { return item.action === "close"; })'))
+ ok(not js('shell.settingKeys.indexOf("timeout") >= 0'))
  # AMOLED.
  scene(theme='amoled')
  ok(js('shell.mono') and js('shell.theme.scrim')=='#000000' and js('shell.theme.chip')=='#000000' and js('shell.theme.focus')=='#ffffff')
@@ -78,4 +69,4 @@ with tempfile.TemporaryDirectory() as tmp:
  scene(theme='default');ok(not js('shell.mono') and js('String(shell.keyRed)')!=js('String(shell.keyYellow)'),'other themes keep their colours')
  strings=(ROOT/'ui/Strings.js').read_text()
  ok(all(strings.count(k)==10 for k in ['theme_amoled:','theme_amoled_keys:','theme_amoled_apps:','theme_amoled_glow:','set_shade:']) and strings.count('close_apps_none:')==10)
-print('PASS AMOLED, Free up memory and closing by pointer:',count,'checks')
+print('PASS AMOLED, Free up memory and BACK-only dismissal:',count,'checks')

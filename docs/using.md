@@ -78,7 +78,7 @@ The focused item's name shows above the row, and the hints under it say what
 OK and the other keys do, the remote's colour keys in their own colour
 (YELLOW does what holding OK does, except in *Apps*, where it adds or removes
 the favourite and holding OK opens the app's menu; RED hides an app in *Apps*). The chip in the top-right corner shows what is on
-screen, the [weather](#weather) and the time; each of the three can be hidden. HOME pressed again closes the panel too (on the Home panel the remote sends it to Homebar as a key; on the overlay HOME toggles it). With the Magic Remote pointer, a click anywhere that is not a tile closes it as well, on Home, *Apps*, *Inputs* and *System* (not in the settings menu, while a tile is edited or with a question on screen), as LG's own input list closes on a click above it. BACK closes the panel; from *Apps* or *System* it goes
+screen, the [weather](#weather) and the time; each of the three can be hidden. HOME switches between the wallpaper and the current picture without closing Homebar. With Wallpaper set to Off, Homebar stays transparent. Only BACK closes the panel; from *Apps* or *System* it goes
 back to Home. The panel fits the TV's screen, HD or FHD/UHD, at the same
 proportions. Each input fits its own label or CEC name and optional second
 line, with padding, up to 200 px at FHD. Short names keep their pills narrow.
@@ -178,7 +178,6 @@ row → Inputs and TV* switches the same list.
 | Homebrew Channel | |
 | LG Content Store | |
 | Original Home | LG's own Home: always with the Home panel; with the overlay only when LG's Home was kept (`--keep-lg-home`, or an untested webOS without `--replace-lg-home`) |
-| Back to the picture | Closes the panel |
 
 The launcher's version, the TV's webOS and the variant (Home panel or
 overlay) are in the bottom-right corner.
@@ -224,7 +223,6 @@ at *Larger* and the 12-hour clock:
 | | Long input names | *Ellipsis* (default) or *Scroll*: a name wider than the 200 px a pill can take either ends in "…", or, while that tile is focused, scrolls slowly to its end and back |
 | On screen | Heading | Whether the big name of the focused item shows on Home and in *Apps* (System always shows it) |
 | | Key hints | The keys and what they do, on the bottom line: shown or hidden (the settings menu and editing favourites keep theirs) |
-| | Hide after | *Never* by default, or 3–60 seconds. The panel closes after that much inactivity outside Launcher settings; a key, click, wheel scroll or actual Magic Remote pointer movement starts the count again. Then the remote's keys go to what is on screen again. With the overlay the pointer stays visible when the panel hides |
 | Apps | Apps order | The TV's order, A to Z, or the most used first |
 | | Hidden apps | Hidden, or shown dimmed in *Apps* (to bring one back with RED) |
 | Top bar | Items | A box for the clock, the app on screen and the weather: OK shows the chosen one in the chip or hides it. Three more boxes, **off by default**, add the TV's load to the chip: *Processor* (`CPU 22%`), *Memory* (`RAM 60%`, memory in use, caches not counted) and *Network* (`↓ 35 kB/s  ↑ 5.1 MB/s`, the current rates on the real interfaces). They refresh every two seconds while Home is up, and nothing is read while they are off |
