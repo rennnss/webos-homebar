@@ -1424,18 +1424,197 @@ FocusScope {
             var port = number ? kind + " " + number : kind;
             var label = d.label && d.label !== port ? d.label : "";
             var cec = "", subs = d.subList || [];
-            for (var j=0; j<subs.length; j++) if (subs[j].id === "SIMPLINK" && subs[j].osdName) { cec = subs[j].osdName; break; }
+            for (var j=0; j<subs.length; j++) if (subs[j] && subs[j].id === "SIMPLINK" && subs[j].osdName) { cec = subs[j].osdName; break; }
             var name = label || cec;
             // Something is plugged in: the TV says so (webOS 4: hdmiPlugIn,
             // webOS 10: activate) or a device answers over HDMI-CEC.
-            var present = !!(d.hdmiPlugIn || d.activate || cec);
+            var present = d.hdmiPlugIn !== undefined ? !!d.hdmiPlugIn :
+                          d.activate !== undefined ? !!d.activate : !!cec;
             next.push({id: d.appId, title: kind === "HDMI" ? port : (d.label || port), label: label, cec: cec,
                        name: name, present: present, type: type});
         }
         return next;
     }
-    function setInputs(next) {
-        if (next.length && !same(next, allInputs)) allInputs = next;
+    // One snapshot per service at a time. Closing or suspending the window
+    // invalidates every callback, including late answers from a prior session.
+    property bool monitorActive: true
+    readonly property bool monitoring: foreground && visible && ready && monitorActive
+    property var scans: ({})
+    property var deviceBaseline: ({})
+    property var missingDevices: ({})
+    property string deviceNotice: ""
+    property bool disconnectHome: false
+    property bool discardOk: false
+    property int inventoryRevision: 0
+    signal watchChanged(bool watching)
+    function cancelScan(key) {
+        var request = scans[key];
+        delete scans[key];
+        if (request && request.cancel) request.cancel();
+    }
+    function scan(key, start, accept, fail) {
+        if (scans[key]) return;
+        var request = {at: Date.now()};
+        scans[key] = request;
+        request.cancel = start(function(result) {
+            if (scans[key] !== request) return;
+            delete scans[key];
+            if (!result || result.returnValue === false) { if (fail) fail(); return; }
+            accept(result);
+        });
+    }
+    function clearScans() {
+        var keys = Object.keys(scans);
+        for (var i=0; i<keys.length; i++) cancelScan(keys[i]);
+        deviceBaseline = {};
+        missingDevices = {};
+        verifyDisconnect.stop();
+        deviceNotice = "";
+        noticeExpiry.stop();
+    }
+    onMonitoringChanged: {
+        if (monitoring) watchStart.restart();
+        else { watchStart.stop(); watchChanged(false); clearScans(); }
+    }
+    // Allow the opening frame and input scan to run before subscribing.
+    Timer {
+        id: watchStart; interval: 600
+        onTriggered: if (shell.monitoring) {
+            // On some TVs the opening replies precede the window gaining focus.
+            if (!deviceBaseline.inputs || !deviceBaseline.usb) loadInputs();
+            shell.watchChanged(true);
+        }
+    }
+    Timer {
+        interval: 5000; repeat: true; running: shell.monitoring
+        property int ticks: 0
+        onRunningChanged: ticks = 0
+        onTriggered: {
+            var keys = Object.keys(scans);
+            for (var i=0; i<keys.length; i++)
+                if (Date.now() - scans[keys[i]].at > 9000) cancelScan(keys[i]);
+            loadInputs();
+            foregroundInfo.callService({extraInfo: true});
+            if (++ticks % 6 === 0 && !uninstallId) catalog.callService({});
+        }
+    }
+    Timer { id: verifyDisconnect; interval: 550; onTriggered: if (shell.monitoring) loadInputs() }
+    Timer { id: noticeExpiry; interval: 3000; onTriggered: shell.deviceNotice = "" }
+    function deviceMessage(items, connected) {
+        var names = items.map(function(item) {
+            return item.title + (item.name && item.name !== item.title ? " · " + item.name : "");
+        });
+        deviceNotice = Strings.format(t(connected ? "device_connected" : "device_disconnected"), {device: names.join(", ")});
+        noticeExpiry.restart();
+    }
+    function inventoryKey(item) {
+        return !item ? "" : item.id || (item.action + ":" + item.symbol);
+    }
+    function savePosition() {
+        var list = page === "settings" && pane === 1 && (valueKey === "sources" || valueKey === "exitTo");
+        return {page: page, index: list ? valueIndex : selected, list: list,
+                key: inventoryKey(list ? valueOptions[valueIndex] : itemAt(selected))};
+    }
+    function restorePosition(pos) {
+        if (page !== pos.page || (page === "settings" && !pos.list)) return;
+        var count = pos.list ? valueOptions.length : page === "home" ? actionStart + homeActions.length :
+                    page === "inputs" ? allSources.length : page === "apps" ? apps.length : tools.length;
+        var at = Math.max(0, Math.min(pos.index, count - 1)), found = false;
+        for (var i=0; i<count; i++) {
+            if (pos.key && inventoryKey(pos.list ? valueOptions[i] : itemAt(i)) === pos.key) {
+                at = i; found = true; break;
+            }
+        }
+        if (!found) cancelInventoryPress();
+        if (pos.list) {
+            valueHover = -1;
+            restoringValue = true; valueIndex = at; restoringValue = false;
+            return;
+        }
+        selected = at;
+        if (page === "home") {
+            if (editSourceIndex >= 0) editSourceIndex = found ? sourceAt(at) : -1;
+            if (editIndex >= 0) editIndex = found ? favAt(at) : -1;
+        }
+    }
+    property bool restoringValue: false
+    function cancelInventoryPress() {
+        if (okHeld && !okRelease.running) discardOk = true;
+        holdTimer.stop(); okRelease.stop();
+        okHeld = false; pressing = false; longFired = false;
+        pendingRemoval = "";
+    }
+    function showDisconnectHome() {
+        cancelInventoryPress();
+        inputFocusPending = false;
+        var keep = page === "home";
+        if (appStep !== "") closeAppMenu();
+        if (buttonStep !== "") { buttonStep = ""; buttonCapture++; }
+        menuHover = -1; valueHover = -1;
+        modeConfirm = ""; editInputIcon = false;
+        editIndex = -1; editSourceIndex = -1; editActionIndex = -1;
+        pane = 0; page = "home";
+        if (!keep) selected = 0;
+        disconnectHome = true;
+        wallpaperHome = true;
+        forceActiveFocus();
+    }
+    function receiveDevices(key, result) {
+        if (!result || result.returnValue === false || !Array.isArray(result.devices)) return;
+        var usb = key === "usb", raw = result.devices;
+        for (var j=0; j<raw.length; j++) {
+            var d = raw[j];
+            if (!d || (usb ? !d.deviceType || (d.deviceType === "usb" && !d.deviceId) : typeof d.appId !== "string")) return;
+            if (!usb && d.subList && !Array.isArray(d.subList)) return;
+        }
+        var next = usb ? usbFrom(raw) : inputsFrom(raw);
+        // An empty port inventory is not a valid unplug signal. USB can be empty.
+        if (!usb && !next.length) return;
+        var previous = usb ? usbDrives : allInputs;
+        if (same(previous, next)) {
+            deviceBaseline[key] = monitoring;
+            missingDevices[key] = {};
+            return;
+        }
+        var before = {}, after = {}, lost = [], added = [], pending = {}, i;
+        for (i=0; i<previous.length; i++) if (previous[i].present) before[previous[i].id] = previous[i];
+        for (i=0; i<next.length; i++) if (next[i].present) after[next[i].id] = next[i];
+        if (monitoring && deviceBaseline[key]) {
+            for (var id in before) if (!after[id]) {
+                if (missingDevices[key] && missingDevices[key][id]) lost.push(before[id]);
+                else pending[id] = true;
+            }
+            for (var name in after) if (!before[name]) added.push(after[name]);
+        }
+        missingDevices[key] = pending;
+        // Confirm a disappearance with another successful read. Never allow
+        // a failed request or a single transient empty list to take over Home.
+        if (Object.keys(pending).length) {
+            for (var old in before) if (!after[old]) pending[old] = true;
+            verifyDisconnect.restart();
+            return;
+        }
+        deviceBaseline[key] = monitoring;
+        var pos = savePosition();
+        inventoryRevision++;
+        if (usb) usbDrives = next; else allInputs = next;
+        restorePosition(pos);
+        if (nowId && !usb) describe(nowId);
+        if (lost.length) showDisconnectHome();
+        var changes = lost.length ? lost : added;
+        if (changes.length) deviceMessage(changes, !lost.length);
+    }
+    function replaceApplications(next) {
+        if (!next.length || same(next, applications)) return;
+        var pos = savePosition();
+        inventoryRevision++;
+        applications = next;
+        if (appTarget && (appStep === "menu" || appStep === "confirm")) {
+            var current = appById(appTarget.id);
+            if (!current) closeAppMenu();
+            else appTarget = current;
+        }
+        restorePosition(pos);
     }
     // USB drives from the attached storage manager's listDevices: one entry
     // each, named after the drive, numbered by its port.
@@ -1451,12 +1630,22 @@ FocusScope {
         }
         return next;
     }
-    function setUsb(next) { if (!same(next, usbDrives)) usbDrives = next; }
     // LG's media player: Photo & Video up to webOS 5, Media Player after it.
     function usbApp() {
         if (appById("com.webos.app.mediadiscovery")) return "com.webos.app.mediadiscovery";
         if (appById("com.webos.app.photovideo")) return "com.webos.app.photovideo";
         return (parseInt(Config.webos || "0", 10) || 0) >= 6 ? "com.webos.app.mediadiscovery" : "com.webos.app.photovideo";
+    }
+    function updateForeground(r) {
+        if (!r || r.returnValue === false || (!Array.isArray(r.foregroundAppInfo) && !r.appId)) return;
+        var list = r.foregroundAppInfo || [];
+        for (var i=0; i<list.length; i++) {
+            var item = list[i] || {}, id = item.windowGroupOwnerId || item.appId || "";
+            if (id.indexOf("org.rawin.launcher") === 0 || item.windowType === "_WEBOS_WINDOW_TYPE_OVERLAY") continue;
+            if (describe(id)) { focusCurrentInput(); inputFocusPending = false; return; }
+        }
+        if (!r.appId || r.appId.indexOf("org.rawin.launcher") === 0 || !describe(r.appId)) { nowId = ""; nowTitle = ""; }
+        focusCurrentInput(); inputFocusPending = false;
     }
     function describe(appId) {
         if (!appId || appId === "com.webos.app.home") return false;
@@ -1621,10 +1810,11 @@ FocusScope {
         var o = valueOptions[valueIndex];
         if (page === "settings" && pane === 1 && o && valueToggles) toggleCheck(valueKey, o.id);
     }
-    onValueIndexChanged: { modeConfirm = ""; modeError = ""; applyValue(); }
+    onValueIndexChanged: if (!restoringValue) { modeConfirm = ""; modeError = ""; applyValue(); }
     function activate(item) {
         pendingRemoval = "";
         if (!ready || launching || !item) return;
+        if (item.kind === "input" && (missingDevices[item.type === "usb" ? "usb" : "inputs"] || {})[item.id]) return;
         if (editInputIcon) { editInputIcon = false; return; }
         message = "";
         if (item.action === "stock") { stockRequested(); return; }
@@ -1802,8 +1992,12 @@ FocusScope {
     // Each foreground session starts over the current card. Only the
     // second HOME (or an explicit settings preview) loads wallpaper media.
     property bool wallpaperHome: false
-    readonly property string wallpaperMode: foreground && (wallpaperHome ||
-        (page === "settings" && pane === 1 && valueKey === "wallpaper")) ? settings.wallpaper : "off"
+    readonly property string wallpaperMode: {
+        if (!foreground) return "off";
+        if (page === "settings" && pane === 1 && valueKey === "wallpaper") return settings.wallpaper;
+        if (!wallpaperHome) return "off";
+        return disconnectHome && settings.wallpaper === "off" ? "farm" : settings.wallpaper;
+    }
     readonly property string videoBase: wallpaperMode === "farm" ? "farm-morning.processed" :
                                         wallpaperMode === "deserts" ? "deserts-processed" : ""
     function homePressed() {
@@ -1813,6 +2007,7 @@ FocusScope {
         editIndex = -1; editSourceIndex = -1; editActionIndex = -1;
         if (page !== "home") { page = "home"; selected = 0; }
         pane = 0;
+        disconnectHome = false;
         wallpaperHome = settings.wallpaper !== "off" && !wallpaperHome;
         forceActiveFocus();
     }
@@ -1822,6 +2017,7 @@ FocusScope {
     // page, on its release like BACK.
     function isExit(key) { return key === WebOS.Key_webOS_Exit; }
     Keys.onPressed: {
+        if (discardOk && isOk(event.key)) { event.accepted = true; return; }
         if (isExit(event.key)) { event.accepted = true; return; }
         if (isHomeKey(event.key)) {
             event.accepted = true;
@@ -1905,6 +2101,7 @@ FocusScope {
     // The key a popup answered: its release must not act on the page beneath.
     property int modeKeyHeld: 0
     Keys.onReleased: {
+        if (discardOk && isOk(event.key)) { event.accepted = true; if (!event.isAutoRepeat) discardOk = false; return; }
         if (isExit(event.key)) { event.accepted = true; if (!event.isAutoRepeat && foreground) closeHome("back"); return; }
         if (modeKeyHeld === event.key) { event.accepted = true; if (!event.isAutoRepeat) modeKeyHeld = 0; return; }
         if (isHomeKey(event.key)) { event.accepted = true; return; }
@@ -1943,6 +2140,8 @@ FocusScope {
         noteMenuKey();
     }
     onForegroundChanged: {
+        clearScans();
+        disconnectHome = false; discardOk = false;
         wallpaperHome = false;
         if (!foreground) {
             refreshCatalog.stop();
@@ -2145,7 +2344,7 @@ FocusScope {
     // (grey, white and black count for little), once per icon, and kept in
     // "colors" with the icon's path, so a changed icon is read again.
     onApplicationsChanged: {
-        if (nowId && nowTitle === nowId) describe(nowId);
+        if (nowId) describe(nowId);
         glowReader.queueAll();
         if (uninstallId !== "" && !installed(uninstallId, applications)) finishUninstall(true);
     }
@@ -2280,41 +2479,50 @@ FocusScope {
         onCallFailure: closeAppsService.next()
         onError: closeAppsService.next()
     }
-    Service {
-        id: catalog
-        appId: "com.webos.app.home"
-        service: "com.webos.applicationManager"
-        method: "listLaunchPoints"
-        onCallSuccess: {
-            if (!response.launchPoints) return;
-            var next = [], seen = {};
-            for (var i=0; i<response.launchPoints.length; i++) {
-                var entry=response.launchPoints[i];
-                if (seen[entry.id] || Config.excluded.indexOf(entry.id)>=0) continue;
-                seen[entry.id]=true;
-                var icon = entry.largeIcon || entry.icon;
-                next.push({id: entry.id, title: entry.title || entry.id, icon: icon ? "file://"+icon : "",
-                           removable: entry.removable === true && entry.systemApp !== true});
-            }
-            if (same(next, applications)) return;
-            applications=next;
-            if (page === "apps") selected=Math.max(0, Math.min(selected, apps.length-1));
+    // Separate Service instances keep late callbacks tied to their request.
+    Component {
+        id: snapshotService
+        Service {
+            appId: "com.webos.app.home"
+            property var callback
+            onCallSuccess: callback(response)
+            onCallFailure: callback(null)
+            onError: callback(null)
         }
     }
-    // A drive pulled out while the Inputs page is up: the focus stays in range.
-    onAllSourcesChanged: if (page === "inputs") selected = Math.max(0, Math.min(selected, allSources.length-1))
-    // What stays visible under the transparent top: the card behind Home.
-    Service {
+    function readService(key, name, method, params, accept) {
+        scan(key, function(done) {
+            var reader = snapshotService.createObject(shell, {service: name, method: method});
+            if (!reader) { done(null); return; }
+            reader.callback = function(r) { reader.destroy(); done(r); };
+            reader.callService(params);
+            return function() { reader.callback = function() {}; reader.destroy(); };
+        }, accept);
+    }
+    QtObject {
+        id: catalog
+        function callService(p) {
+            shell.readService("apps", "com.webos.applicationManager", "listLaunchPoints", p, function(response) {
+                if (!Array.isArray(response.launchPoints)) return;
+                var next = [], seen = {};
+                for (var i=0; i<response.launchPoints.length; i++) {
+                    var entry=response.launchPoints[i];
+                    if (!entry || !entry.id) return;
+                    if (seen[entry.id] || Config.excluded.indexOf(entry.id)>=0) continue;
+                    seen[entry.id]=true;
+                    var icon = entry.largeIcon || entry.icon;
+                    next.push({id: entry.id, title: entry.title || entry.id, icon: icon ? "file://"+icon : "",
+                               removable: entry.removable === true && entry.systemApp !== true});
+                }
+                shell.replaceApplications(next);
+            });
+        }
+    }
+    QtObject {
         id: foregroundInfo
-        appId: "com.webos.app.home"
-        service: "com.webos.applicationManager"
-        method: "getForegroundAppInfo"
-        onCallSuccess: {
-            nowTitle = "";
-            var list = response.foregroundAppInfo || [];
-            for (var i=0; i<list.length; i++) if (describe(list[i].appId)) { focusCurrentInput(); return; }
-            describe(response.appId);
-            focusCurrentInput();
+        function callService(p) {
+            shell.readService("foreground", "com.webos.applicationManager", "getForegroundAppInfo", p,
+                              function(r) { shell.updateForeground(r); });
         }
     }
     // The TV's language, used while the launcher language is "system".
@@ -2328,21 +2536,11 @@ FocusScope {
             if (info && info.locales && info.locales.UI) systemLang = info.locales.UI;
         }
     }
-    // Inputs and the devices on them, read again each time Home opens.
-    function loadInputs() { inputService.callService({}); usbService.callService({deviceType: ["usb"]}); }
-    Service {
-        id: inputService
-        appId: "com.webos.app.home"
-        service: "com.webos.service.eim"
-        method: "getAllInputStatus"
-        onCallSuccess: setInputs(response.devices ? inputsFrom(response.devices) : [])
-    }
-    Service {
-        id: usbService
-        appId: "com.webos.app.home"
-        service: "com.webos.service.attachedstoragemanager"
-        method: "listDevices"
-        onCallSuccess: setUsb(response.devices ? usbFrom(response.devices) : [])
+    function loadInputs() {
+        readService("inputs", "com.webos.service.eim", "getAllInputStatus", {},
+                    function(r) { receiveDevices("inputs", r); });
+        readService("usb", "com.webos.service.attachedstoragemanager", "listDevices", {deviceType: ["usb"]},
+                    function(r) { receiveDevices("usb", r); });
     }
     // Updates: update.sh, run as root through the Homebrew Channel's exec.
     function updateRun(step, channel) {
@@ -2498,6 +2696,18 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: shell.dur(180); easing.type: Easing.OutCubic } }
         Behavior on lift { NumberAnimation { duration: shell.dur(180); easing.type: Easing.OutCubic } }
 
+        // A disconnected drive can itself have held the custom wallpaper.
+        Image {
+            anchors.fill: parent
+            asynchronous: true
+            cache: false
+            fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(Math.max(1, width), Math.max(1, height))
+            source: shell.disconnectHome && shell.wallpaperMode !== "off" &&
+                    (wallpaperImage.status === Image.Error ||
+                     (shell.wallpaperMode === "video" && !shell.videoBase && !wallpaperPlayer.item))
+                    ? "wallpapers/farm-morning.processed.jpg" : ""
+        }
         // Release media when Home closes, even if its host stays resident.
         Image {
             id: wallpaperImage
@@ -2565,6 +2775,22 @@ FocusScope {
             gradient: Gradient {
                 GradientStop { position: 0; color: Qt.rgba(shell.glowColor.r, shell.glowColor.g, shell.glowColor.b, 0.34) }
                 GradientStop { position: 0.72; color: Qt.rgba(shell.glowColor.r, shell.glowColor.g, shell.glowColor.b, 0) }
+            }
+        }
+
+        Rectangle {
+            visible: shell.deviceNotice !== ""
+            z: 50
+            anchors.right: parent.right; anchors.rightMargin: shell.margin
+            y: status.visible ? status.y + status.height + shell.px(12) : shell.px(32)
+            width: deviceLabel.width + shell.px(44); height: shell.px(60); radius: shell.px(16)
+            color: shell.surface; border.color: shell.theme.surfaceEdge
+            Text {
+                id: deviceLabel
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, shell.width * 0.6)
+                text: shell.deviceNotice; textFormat: Text.PlainText; elide: Text.ElideRight
+                font.family: shell.fontName; font.pixelSize: shell.pt(21); color: shell.ink
             }
         }
 
@@ -2767,9 +2993,10 @@ FocusScope {
                     onEntered: { if (shell.pointerMoved(cellPointer, {x: mouseX, y: mouseY})) shell.selected=cell.navIndex; }
                     onPositionChanged: { if (shell.pointerMoved(cellPointer, mouse)) shell.selected=cell.navIndex; }
                     property bool held: false
-                    onPressed: { held = false; }
-                    onPressAndHold: { held = true; shell.selected=cell.navIndex; shell.secondaryAction(); }
-                    onClicked: { if (held) return; shell.selected=cell.navIndex; shell.activate(shell.itemAt(cell.navIndex)); }
+                    property int pressRevision: -1
+                    onPressed: { held = false; pressRevision = shell.inventoryRevision; }
+                    onPressAndHold: { if (pressRevision !== shell.inventoryRevision) return; held = true; shell.selected=cell.navIndex; shell.secondaryAction(); }
+                    onClicked: { if (held || pressRevision !== shell.inventoryRevision) return; shell.selected=cell.navIndex; shell.activate(shell.itemAt(cell.navIndex)); }
                 }
             }
         }
@@ -2838,9 +3065,10 @@ FocusScope {
                     onEntered: { if (shell.pointerMoved(glyphPointer, {x: mouseX, y: mouseY})) shell.selected=glyphCell.navIndex; }
                     onPositionChanged: { if (shell.pointerMoved(glyphPointer, mouse)) shell.selected=glyphCell.navIndex; }
                     property bool held: false
-                    onPressed: { held = false; }
-                    onPressAndHold: { held = true; shell.selected=glyphCell.navIndex; shell.secondaryAction(); }
-                    onClicked: { if (held) return; shell.selected=glyphCell.navIndex; shell.activate(shell.itemAt(glyphCell.navIndex)); }
+                    property int pressRevision: -1
+                    onPressed: { held = false; pressRevision = shell.inventoryRevision; }
+                    onPressAndHold: { if (pressRevision !== shell.inventoryRevision) return; held = true; shell.selected=glyphCell.navIndex; shell.secondaryAction(); }
+                    onClicked: { if (held || pressRevision !== shell.inventoryRevision) return; shell.selected=glyphCell.navIndex; shell.activate(shell.itemAt(glyphCell.navIndex)); }
                 }
             }
         }
@@ -2987,9 +3215,10 @@ FocusScope {
                     onEntered: { if (shell.pointerMoved(pillPointer, {x: mouseX, y: mouseY})) shell.selected=pill.navIndex; }
                     onPositionChanged: { if (shell.pointerMoved(pillPointer, mouse)) shell.selected=pill.navIndex; }
                     property bool held: false
-                    onPressed: { held = false; }
-                    onPressAndHold: { held = true; shell.selected=pill.navIndex; shell.secondaryAction(); }
-                    onClicked: { if (held) return; shell.selected=pill.navIndex; shell.activate(shell.itemAt(pill.navIndex)); }
+                    property int pressRevision: -1
+                    onPressed: { held = false; pressRevision = shell.inventoryRevision; }
+                    onPressAndHold: { if (pressRevision !== shell.inventoryRevision) return; held = true; shell.selected=pill.navIndex; shell.secondaryAction(); }
+                    onClicked: { if (held || pressRevision !== shell.inventoryRevision) return; shell.selected=pill.navIndex; shell.activate(shell.itemAt(pill.navIndex)); }
                 }
             }
         }
@@ -3061,9 +3290,10 @@ FocusScope {
                     onEntered: { if (shell.pointerMoved(tvPointer, {x: mouseX, y: mouseY})) shell.selected = tvCell.navIndex; }
                     onPositionChanged: { if (shell.pointerMoved(tvPointer, mouse)) shell.selected = tvCell.navIndex; }
                     property bool held: false
-                    onPressed: { held = false; }
-                    onPressAndHold: { held = true; shell.selected = tvCell.navIndex; shell.secondaryAction(); }
-                    onClicked: { if (held) return; shell.selected = tvCell.navIndex; shell.activate(shell.itemAt(tvCell.navIndex)); }
+                    property int pressRevision: -1
+                    onPressed: { held = false; pressRevision = shell.inventoryRevision; }
+                    onPressAndHold: { if (pressRevision !== shell.inventoryRevision) return; held = true; shell.selected = tvCell.navIndex; shell.secondaryAction(); }
+                    onClicked: { if (held || pressRevision !== shell.inventoryRevision) return; shell.selected = tvCell.navIndex; shell.activate(shell.itemAt(tvCell.navIndex)); }
                 }
             }
         }

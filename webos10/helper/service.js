@@ -60,6 +60,8 @@ const HTTP_PORT = 8899;
 const SYSTEM_IDS = /^(com\.webos\.app\.(livetv|hdmi\d|dp\d|usbc\d|externalinput\.(av\d|component|scart)|mediadiscovery|photovideo|home|discovery)|com\.palm\.app\.settings|org\.webosbrew\.(hbchannel|piccap))$/;
 
 const service = new Service(APP + '.service');
+const DeviceEvents = require('./device-events');
+const deviceEvents = new DeviceEvents(service, send);
 
 function luna(uri, params) {
   return new Promise((resolve) => service.call(uri, params, (m) => resolve(m.payload || {})));
@@ -208,6 +210,10 @@ const server = http.createServer(async (req, res) => {
       const method = folder.startsWith('/media/developer/') ? 'dev/remove' : 'remove';
       note('uninstall ' + id + ' (' + method + ')');
       return send(res, 200, await luna('luna://com.webos.appInstallService/' + method, { id: id }));
+    }
+    if (url.pathname === '/device-events') {
+      if (!guard.marked(req)) return send(res, 403, {returnValue: false});
+      return deviceEvents.wait(res);
     }
     if (url.pathname === '/inputs') {
       return send(res, 200, await luna('luna://com.webos.service.eim/getAllInputStatus', {}));
@@ -412,7 +418,10 @@ let frontState = 'unknown';
 function onForeground(payload) {
   if (!payload || !payload.foregroundAppInfo) return;
   const card = cardOf(payload);
-  if (card !== returner.card) note('card ' + (card || 'empty'));
+  if (card !== returner.card) {
+    note('card ' + (card || 'empty'));
+    deviceEvents.changed('foreground');
+  }
   returner.onForeground(card);
   const ids = (payload.foregroundAppInfo || []).map((a) => a.appId || '');
   const state = ids.length && !foregroundSafe(ids) ? 'app' : 'free';

@@ -89,6 +89,18 @@ HOME opens the transparent bar. Further presses alternate between the wallpaper 
 - Nothing of LG's is uninstalled, and the TV's system partition is not
   written to. The uninstaller gives LG's Home back at once.
 
+## Live devices (test branch)
+
+While Homebar is open, connecting an HDMI device or USB drive updates the
+Inputs list and shows a three-second notice. Existing choices about which
+devices appear on the Home row are retained. A confirmed disconnect returns
+to the Home row with your wallpaper, even for a device you weren't using.
+With Wallpaper set to Off, that view uses Farm Morning temporarily.
+HOME returns to the transparent bar and BACK dismisses it. Homebar never
+opens itself in response to an unplug while closed.
+
+See the [device test checklist](docs/live-devices.md) for timing and checks.
+
 ## Wallpaper (this fork)
 
 Build with `python3 tools/build.py` and use `dist/rawin-launcher.tar.gz` in

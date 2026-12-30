@@ -22,10 +22,44 @@
         xhr.setRequestHeader("X-Homebar", "1");
         if (post) { xhr.setRequestHeader("Content-Type", "application/json"); xhr.send(JSON.stringify(body)); }
         else xhr.send();
+        return xhr;
+    }
+    function readHelper(key, accept, failed) {
+        scan(key, function(done) {
+            var xhr = http("/" + key, done, function() { done(null); });
+            return function() { xhr.abort(); };
+        }, accept, failed);
     }
     function loadInputs() {
-        http("/inputs", function(r) { setInputs(r.devices ? inputsFrom(r.devices) : []); });
-        http("/usb", function(r) { setUsb(r.devices ? usbFrom(r.devices) : []); });
+        readHelper("inputs", function(r) { receiveDevices("inputs", r); });
+        readHelper("usb", function(r) { receiveDevices("usb", r); });
+    }
+    // While visible, wait for a change hint from the helper. Only a fresh,
+    // complete snapshot is used to change the UI. Polling covers older TVs.
+    property var eventRequest: null
+    onWatchChanged: {
+        watchRetry.stop();
+        if (eventRequest) {
+            var old = eventRequest;
+            eventRequest = null;
+            old.abort();
+        }
+        if (watching) waitForDevices();
+    }
+    Timer { id: watchRetry; onTriggered: if (shell.monitoring) waitForDevices() }
+    function waitForDevices() {
+        if (!monitoring || eventRequest) return;
+        function finish(r) {
+            if (eventRequest !== xhr || !monitoring) return;
+            eventRequest = null;
+            if (r && r.devices) loadInputs();
+            if (r && r.apps) catalog.callService({});
+            if (r && r.foreground) foregroundInfo.callService({extraInfo: true});
+            watchRetry.interval = r ? 250 : 5000;
+            watchRetry.restart();
+        }
+        var xhr = http("/device-events", finish, function() { finish(null); });
+        eventRequest = xhr;
     }
     QtObject {
         id: launchService
@@ -74,18 +108,17 @@
     QtObject {
         id: catalog
         function callService(p) {
-            shell.http("/apps", function(r) {
+            shell.readHelper("apps", function(r) {
                 helperRetry.left = 10;
-                if (!r.apps) return;
+                if (!Array.isArray(r.apps)) return;
                 var next = [];
                 for (var i=0; i<r.apps.length; i++) {
                     var a = r.apps[i];
+                    if (!a || !a.id) return;
                     if (Config.excluded.indexOf(a.id) >= 0) continue;
                     next.push({id: a.id, title: a.title, icon: a.icon ? shell.helper + "/" + a.icon : "", removable: a.removable === true});
                 }
-                if (same(next, applications)) return;
-                applications = next;
-                if (page === "apps") selected = Math.max(0, Math.min(selected, apps.length-1));
+                shell.replaceApplications(next);
             }, helperMissing);
         }
     }
@@ -170,13 +203,6 @@
     QtObject {
         id: foregroundInfo
         function callService(p) {
-            shell.http("/foreground", function(r) {
-                nowTitle = "";
-                var list = r.foregroundAppInfo || [];
-                for (var i=0; i<list.length; i++) {
-                    if (list[i].appId.indexOf("org.rawin.launcher") === 0 || list[i].windowType === "_WEBOS_WINDOW_TYPE_OVERLAY") continue;
-                    if (describe(list[i].windowGroupOwnerId || list[i].appId)) { focusCurrentInput(); return; }
-                }
-            });
+            shell.readHelper("foreground", function(r) { shell.updateForeground(r); });
         }
     }

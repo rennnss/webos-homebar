@@ -210,6 +210,15 @@ WebOSWindow {
         id: home
         anchors.fill: parent
         foreground: !win.preloaded
+        monitorActive: win.visible && win.active
+        onMonitorActiveChanged: if (monitorActive && foreground && ready) {
+            // An inactive window can be restored after standby without a relaunch.
+            resumeRefresh.restart();
+        }
+        Timer {
+            id: resumeRefresh; interval: 120
+            onTriggered: if (home.monitoring && Date.now() - home.foregroundSince > 500) home.refreshHome()
+        }
         onCloseRequested: if (home.closeReason === "back") win.closeByBack(); else win.hide()
         // A timeout is not a BACK press: hide this overlay window only, so
         // the system keeps the Magic Remote pointer where it is.

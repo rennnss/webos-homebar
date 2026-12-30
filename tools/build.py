@@ -169,6 +169,7 @@ def release_files(spec, version):
         ("VERSION", (version + "\n").encode()),
         ("LICENSE", (ROOT / "LICENSE").read_bytes()),
         ("README.md", (ROOT / "README.md").read_bytes()),
+        ("docs/live-devices.md", (ROOT / "docs/live-devices.md").read_bytes()),
     ]
     for name in ("Launcher.qml", "WallpaperVideo.qml", "FavouriteStore.qml", "Strings.js", "Themes.js", "About.js", "icon.png"):
         files.append(("ui/" + name, (ROOT / "ui" / name).read_bytes()))
